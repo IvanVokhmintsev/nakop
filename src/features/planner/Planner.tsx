@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AdssRepository } from '@/data/repositories'
 import { buildStudyPlan } from '@/domain/priority-engine'
-import { APP_TIMEZONE, moscowDateString } from '@/domain/scheduling'
+import { moscowDateString } from '@/domain/scheduling'
 import type { DayAllocation, RankedTask, StudyPlan } from '@/domain/types'
-import { availableMinutesSchema } from '@/domain/validation'
+import { CapacityEditor, type CapacityChange } from './CapacityEditor'
+import { dayLabel, formatDeadlines } from './planner-date'
 import { loadPlannerData } from './planner-data'
 
 interface PlannerProps {
@@ -14,96 +14,16 @@ interface PlannerProps {
   today?: string
 }
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: APP_TIMEZONE,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'long',
-})
 const rateFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 const headingClass = 'text-lg font-semibold'
-const buttonClass = 'rounded-md border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-50'
+const buttonClass = 'min-h-11 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 focus-visible:outline-offset-2'
+const disclosureClass = 'w-fit cursor-pointer rounded py-2 text-sm font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-offset-2'
 
 const effortLabels = {
   personal_remaining: 'Личное оставшееся время',
   personal_override: 'Личная оценка времени',
   editor: 'Оценка редактора',
   unknown: 'Время не указано',
-}
-
-function dayLabel(date: string) {
-  return dateFormat.format(new Date(`${date}T00:00:00Z`))
-}
-
-function CapacityField({ day, today, onSave }: {
-  day: DayAllocation
-  today: boolean
-  onSave: (date: string, minutes: number) => Promise<void>
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
-  const persisted = day.availableMinutes?.toString() ?? ''
-  const input = draft ?? persisted
-  const changed = input !== persisted
-  const errorId = `capacity-error-${day.date}`
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const value = availableMinutesSchema.safeParse(input.trim() === '' ? NaN : Number(input))
-    if (!value.success) {
-      setError('Введите целое число от 0 до 1440.')
-      return
-    }
-    setSaving(true)
-    setError('')
-    try {
-      await onSave(day.date, value.data)
-      setDraft(null)
-      setSaved(true)
-    } catch {
-      setError('Не удалось сохранить время. Попробуйте ещё раз.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form className="border-b border-slate-200 py-3 last:border-0" onSubmit={(event) => void submit(event)}>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-28 grow text-sm font-medium">
-          <span className="block capitalize">{today ? 'Сегодня · ' : ''}{dayLabel(day.date)}</span>
-          <span className="mt-1 block text-xs font-normal text-slate-600">
-            {day.availableMinutes === null ? 'Доступность неизвестна' : `Сохранено ${day.availableMinutes} мин`}
-          </span>
-          <input
-            className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={1440}
-            step={1}
-            placeholder="Минуты"
-            value={input}
-            disabled={saving}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? errorId : undefined}
-            onChange={(event) => {
-              setDraft(event.target.value)
-              setSaved(false)
-              setError('')
-            }}
-          />
-        </label>
-        <button type="submit" className={buttonClass} disabled={!changed || saving}>
-          {saving ? 'Сохраняем…' : 'Сохранить'}
-        </button>
-      </div>
-      {error && <p id={errorId} role="alert" className="mt-1 text-sm text-red-700">{error}</p>}
-      {saved && <p role="status" className="mt-1 text-sm text-emerald-800">Время сохранено. План обновлён.</p>}
-    </form>
-  )
 }
 
 function TaskList({ title, items, showRank = false }: { title: string; items: RankedTask[]; showRank?: boolean }) {
@@ -124,7 +44,7 @@ function TaskList({ title, items, showRank = false }: { title: string; items: Ra
             </p>
             {reasons.length > 0 && (
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-700">
-                {reasons.slice(0, 3).map((reason) => <li key={reason}>{reason}</li>)}
+                {reasons.slice(0, 3).map((reason) => <li key={reason}>{formatDeadlines(reason)}</li>)}
               </ul>
             )}
             <p className="mt-1 text-xs text-slate-600">
@@ -140,64 +60,144 @@ function TaskList({ title, items, showRank = false }: { title: string; items: Ra
   )
 }
 
-function Schedule({ plan }: { plan: StudyPlan }) {
-  const today = plan.todayRecommendation?.task
+function budget(day: DayAllocation) {
+  if (day.availableMinutes === null) return 'Время не указано'
+  if (day.availableMinutes === 0) return 'Нет времени'
+  return `${day.usedMinutes} из ${day.availableMinutes} мин`
+}
+
+function Week({ days }: { days: DayAllocation[] }) {
   return (
-    <div className="min-w-0 space-y-6">
-      <section className="space-y-2">
-        <h2 className={headingClass}>Что делать сегодня</h2>
-        {today ? (
-          <p className="break-words rounded-md bg-indigo-50 px-4 py-3 text-indigo-950">
-            Начните с задания «{today.title}» по курсу «{today.courseTitle}».
-            {' '}На сегодня запланировано {plan.schedule[0]?.items[0]?.minutes} мин.
-          </p>
-        ) : <p className="text-sm text-slate-600">На сегодня нет запланированной работы.</p>}
-        <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
-          {plan.explanations.map((message, index) => <li key={index}>{message}</li>)}
-        </ul>
+    <details className="border-t border-slate-300 py-2">
+      <summary className={disclosureClass}>Расписание на 7 дней</summary>
+      <ul className="divide-y divide-slate-200">
+        {days.map((day, index) => (
+          <li key={day.date} className="py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <h3 className="font-semibold">{index === 0 ? 'Сегодня' : dayLabel(day.date)}</h3>
+              <span className="text-sm tabular-nums text-slate-600">{budget(day)}</span>
+            </div>
+            {day.items.map((item) => (
+              <p key={item.taskId} className="mt-1 break-words text-sm">
+                {item.title} · {item.courseTitle} · {item.minutes} мин
+              </p>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function Attention({ plan, failedCourses }: { plan: StudyPlan; failedCourses: string[] }) {
+  const issues = [
+    ...plan.conflicts.map((conflict) => formatDeadlines(conflict.message)),
+    ...failedCourses.map((title) => `«${title}». Проходной результат недостижим в текущей попытке. Уточните условия пересдачи.`),
+    ...plan.overdue.map(({ task }) => `«${task.title}». Срок прошёл. Уточните возможность сдачи.`),
+    ...plan.needsClarification.map(({ task, reasons }) => `«${task.title}». ${formatDeadlines(reasons[0]!)}.`),
+  ]
+  if (issues.length === 0) return null
+  return (
+    <section className="border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-amber-950">
+      <h2 className={headingClass}>Требует внимания</h2>
+      <ul className="mt-1 space-y-2 break-words text-sm leading-relaxed">
+        {issues.slice(0, 3).map((issue, index) => <li key={index}>{issue}</li>)}
+      </ul>
+      {plan.conflicts.length > 0 && <p className="mt-1 text-sm">Измените доступное время или уточните срок сдачи.</p>}
+      {issues.length > 3 && <p className="mt-2 text-sm">Ещё {issues.length - 3} — в подробностях плана.</p>}
+    </section>
+  )
+}
+
+function PlanView({ plan, failedCourses, onSave }: {
+  plan: StudyPlan
+  failedCourses: string[]
+  onSave: (changes: CapacityChange[]) => Promise<string[]>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [notice, setNotice] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  const today = plan.schedule[0]!
+  const first = today.items[0]
+  const ready = plan.accepted.filter(({ task }) => task.remainingMinutes === 0)
+  const readyToday = ready.find(({ task }) => task.dueDate === today.date)
+  const specified = plan.schedule.filter((day) => day.availableMinutes !== null).length
+
+  useLayoutEffect(() => {
+    if (!editing && restoreFocus.current) {
+      trigger.current?.focus()
+      restoreFocus.current = false
+    }
+  }, [editing])
+
+  let nextStep = 'На сегодня нет запланированных занятий'
+  if (readyToday) nextStep = `Можно сдать «${readyToday.task.title}»`
+  else if (today.availableMinutes === null) nextStep = 'Сколько времени есть сегодня?'
+  else if (today.availableMinutes === 0) nextStep = 'На сегодня нет свободного времени'
+
+  return (
+    <div className="mt-5 space-y-5">
+      <section className="border-l-4 border-indigo-600 bg-white px-4 py-4 sm:px-6 sm:py-5">
+        <h2 className="text-sm font-semibold text-indigo-800">Что делать сегодня</h2>
+        <p className="mt-1 break-words text-2xl font-semibold leading-tight text-slate-950">{first?.title ?? nextStep}</p>
+        {first && <p className="mt-1 break-words text-slate-700">{first.courseTitle} · {first.minutes} мин</p>}
+        {today.availableMinutes === null && <p className="mt-2 text-sm text-slate-600">Укажите свободные минуты для расчёта плана на сегодня.</p>}
+        {readyToday && today.availableMinutes === 0 && <p className="mt-2 text-sm text-slate-600">На сегодня выделено 0 минут. Задание уже готово к сдаче.</p>}
+        {today.availableMinutes !== null && today.availableMinutes > 0 && (
+          <p className="mt-2 text-sm text-slate-600">Запланировано на сегодня {budget(today)}.</p>
+        )}
+        <button type="button" className={editing ? 'hidden' : `mt-3 ${buttonClass}`} ref={trigger}
+          onClick={() => { setNotice(''); setEditing(true) }}>
+          {specified === 0 ? 'Указать время' : 'Изменить время'}
+        </button>
+        {editing && <CapacityEditor days={plan.schedule} onSave={onSave} onClose={(saved) => {
+          setNotice(saved ? 'Время сохранено. План обновлён.' : '')
+          restoreFocus.current = true
+          setEditing(false)
+        }} />}
+        <p role="status" className="text-sm text-emerald-800">{notice}</p>
       </section>
 
-      <section className="space-y-2">
-        <h2 className={headingClass}>План по дням</h2>
-        <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-          {plan.schedule.map((day) => (
-            <li key={day.date} className="break-words px-4 py-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <h3 className="font-semibold capitalize">{dayLabel(day.date)}</h3>
-                <p className="text-sm text-slate-600">
-                  {day.availableMinutes === null
-                    ? 'Доступность неизвестна'
-                    : `${day.usedMinutes} из ${day.availableMinutes} мин`}
-                </p>
-              </div>
-              {day.items.length > 0 && (
-                <ul className="mt-2 space-y-1 text-sm">
-                  {day.items.map((item) => (
-                    <li key={item.taskId} className="flex justify-between gap-2">
-                      <span className="min-w-0">{item.title} <span className="text-slate-500">· {item.courseTitle}</span></span>
-                      <span className="shrink-0">{item.minutes} мин</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
+      <Attention plan={plan} failedCourses={failedCourses} />
 
-      {plan.conflicts.length > 0 && (
-        <section className="space-y-2">
-          <h2 className={headingClass}>Конфликты сроков</h2>
-          <ul className="space-y-2 break-words rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
-            {plan.conflicts.map((conflict) => <li key={conflict.taskId}>{conflict.message}</li>)}
+      {today.items.length > 1 && (
+        <section>
+          <h2 className={headingClass}>Дальше сегодня</h2>
+          <ul className="mt-1 divide-y divide-slate-200 text-sm">
+            {today.items.slice(1).map((item) => (
+              <li className="flex justify-between gap-3 py-2" key={item.taskId}>
+                <span className="min-w-0 break-words">{item.title} · {item.courseTitle}</span>
+                <span className="shrink-0 tabular-nums">{item.minutes} мин</span>
+              </li>
+            ))}
           </ul>
         </section>
       )}
-      <TaskList title="Нужно уточнить данные" items={plan.needsClarification} />
-      <TaskList title="Просроченные задания" items={plan.overdue} />
-      <TaskList title="Готово к сдаче" items={plan.accepted.filter(({ task }) => task.remainingMinutes === 0)} />
-      <TaskList title="Академический приоритет" items={plan.ranked.filter(({ task }) => task.remainingMinutes !== 0)} showRank />
-      <TaskList title="Задания после горизонта" items={plan.backlog} />
+
+      <section aria-label="Недельный план">
+        {plan.incompleteCapacity && (
+          <p className="mb-1 text-sm text-slate-600">Указано время на {specified} из 7 дней. План учитывает заполненные дни.</p>
+        )}
+        <Week days={plan.schedule} />
+        <details className="border-y border-slate-300 py-2">
+          <summary className={disclosureClass}>Подробности плана</summary>
+          <div className="space-y-4 py-3">
+            {plan.conflicts.length > 0 && <section>
+              <h2 className={headingClass}>Конфликты сроков</h2>
+              <ul>{plan.conflicts.map((item) => <li key={item.taskId}>{formatDeadlines(item.message)}</li>)}</ul>
+            </section>}
+            <TaskList title="Нужно уточнить данные" items={plan.needsClarification} />
+            <TaskList title="Просроченные задания" items={plan.overdue} />
+            <TaskList title="Готово к сдаче" items={ready} />
+            <TaskList title="Академический приоритет" items={plan.ranked.filter(({ task }) => task.remainingMinutes !== 0)} showRank />
+            <TaskList title="Задания после горизонта" items={plan.backlog} />
+            <ul className="space-y-1 text-sm text-slate-600">
+              {plan.explanations.map((message) => <li key={message}>{message}</li>)}
+            </ul>
+          </div>
+        </details>
+      </section>
     </div>
   )
 }
@@ -217,18 +217,30 @@ function GroupPlanner({ repo, userId, groupId, today }: Required<PlannerProps>) 
     return () => { active = false }
   }, [repo, userId, groupId, today, attempt])
 
-  async function saveCapacity(date: string, minutes: number) {
-    const saved = await repo.upsertCapacity(userId, date, minutes)
-    setData((current) => current && {
-      ...current,
-      capacityByDate: { ...current.capacityByDate, [saved.date]: saved.availableMinutes },
+  async function saveDays(changes: CapacityChange[]): Promise<string[]> {
+    const results = await Promise.allSettled(changes.map(({ date, minutes }) =>
+      repo.upsertCapacity(userId, date, minutes),
+    ))
+    const confirmed: Record<string, number> = {}
+    const failed: string[] = []
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') confirmed[result.value.date] = result.value.availableMinutes
+      else failed.push(changes[index]!.date)
     })
+    setData((current) => current && {
+      ...current, capacityByDate: { ...current.capacityByDate, ...confirmed },
+    })
+    return failed
   }
 
   const plan = data && buildStudyPlan({ ...data, today })
+  const failedCourses = new Map<string, string>()
+  for (const task of data?.tasks ?? []) {
+    if (data?.passStatusByCourse[task.courseId] === 'confirmed_failure') failedCourses.set(task.courseId, task.courseTitle)
+  }
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-8">
+    <section className="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Учебный план</h1>
       {error ? (
         <div className="mt-4 space-y-2">
@@ -241,16 +253,7 @@ function GroupPlanner({ repo, userId, groupId, today }: Required<PlannerProps>) 
       ) : !plan ? (
         <p role="status" className="mt-4 text-slate-600">Загружаем план…</p>
       ) : (
-        <div className="mt-6 grid gap-8 md:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)]">
-          <section className="min-w-0 self-start rounded-lg border border-slate-200 bg-white px-4 py-3">
-            <h2 className={headingClass}>Моё время на учёбу</h2>
-            <p className="mt-1 text-sm text-slate-600">Ближайшие 7 дней по Москве. Введите 0, если времени нет.</p>
-            {plan.schedule.map((day) => (
-              <CapacityField key={day.date} day={day} today={day.date === today} onSave={saveCapacity} />
-            ))}
-          </section>
-          <Schedule plan={plan} />
-        </div>
+        <PlanView plan={plan} failedCourses={[...failedCourses.values()]} onSave={saveDays} />
       )}
     </section>
   )

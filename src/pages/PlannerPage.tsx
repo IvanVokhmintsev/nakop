@@ -1,30 +1,43 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import { ErrorBlock, LoadingBlock } from '@/components/StatusBlock'
+import { createRepository } from '@/data/create-repository'
 import type { AuthIdentity } from '@/features/auth'
-import { EmptyBlock } from '@/components/StatusBlock'
+import { Planner } from '@/features/planner'
 
-/**
- * Public Planner export lives in role D (`src/features/planner`).
- * Until that workstream is on main, keep an honest empty state — no invented weekly plan UI.
- */
 export function PlannerPage({ identity }: { identity: AuthIdentity }) {
   const { groupId = '' } = useParams()
+  const [repo] = useState(createRepository)
+  const membership = useQuery({
+    queryKey: ['planner-membership', identity.userId, groupId],
+    queryFn: () => repo.getMembership(groupId, identity.userId),
+    enabled: Boolean(groupId),
+    staleTime: 0,
+  })
+
+  if (groupId && membership.isSuccess && !membership.isFetching && membership.data) {
+    return (
+      <main>
+        <Planner repo={repo} userId={identity.userId} groupId={groupId} />
+      </main>
+    )
+  }
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Недельный план</h1>
-      <p className="mt-2 text-sm text-slate-600">
-        Режим: {identity.mode === 'demo' ? 'локальное демо' : 'Supabase'}. Доступность на сегодня
-        задаётся на дашборде; полный UI на 7 дней появится после merge зоны D.
-      </p>
-      <EmptyBlock className="mt-6" title="Планировщик ещё не подключён">
-        <p>
-          Когда `Planner` из `@/features/planner` будет в main, этот маршрут подключит public
-          export. Сейчас не показываем вымышленный недельный график.
-        </p>
-        <Link className="font-medium underline-offset-2 hover:underline" to={`/g/${groupId}`}>
-          Вернуться к «Что делать сегодня»
-        </Link>
-      </EmptyBlock>
+      {!groupId || (membership.isSuccess && !membership.isFetching) ? (
+        <ErrorBlock>
+          Планировщик доступен участникам группы.{' '}
+          <Link className="font-medium underline underline-offset-2" to="/groups">
+            Перейти к группам
+          </Link>
+        </ErrorBlock>
+      ) : membership.isError ? (
+        <ErrorBlock onRetry={() => void membership.refetch()}>Не удалось проверить доступ к группе.</ErrorBlock>
+      ) : (
+        <LoadingBlock>Проверяем доступ к группе…</LoadingBlock>
+      )}
     </main>
   )
 }
