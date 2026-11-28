@@ -1,0 +1,20 @@
+# Supabase CLI config. Link: npx supabase link --project-ref <REF>
+# Docs: https://supabase.com/docs/guides/cli/config
+
+project_id = "nakop-adss"
+
+[api]
+enabled = true
+
+[db]
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**", "https://*.vercel.app/**"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
