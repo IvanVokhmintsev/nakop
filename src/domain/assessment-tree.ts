@@ -1,3 +1,8 @@
+/**
+ * Nested control-item helpers for a future sub-formula MVP+.
+ * Not wired into product UI/loaders yet: current product uses a flat course formula
+ * with deadlines on each top-level assessment (`dueDate`).
+ */
 import { computeGradeSummary } from './grade-engine'
 import type {
   Assessment,

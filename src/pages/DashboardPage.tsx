@@ -110,7 +110,8 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               Ближайшие дедлайны
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Открытые задания со сроком — ближайшие сверху. Без срока сюда не попадают.
+              Сроки элементов контроля выбранной группы — ближайшие сверху. Без даты сюда не
+              попадают.
             </p>
             {data.upcomingDeadlines.length === 0 ? (
               <EmptyBlock className="mt-4" title="Пока нет ближайших сроков">

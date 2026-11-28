@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { AdssRepository } from '@/data/repositories'
-import { childrenOf, listDeadlineLeaves, resolveCourseLevelInputs, topLevelAssessments } from '@/domain/assessment-tree'
 import { applyUniformScenario, computeGradeSummary } from '@/domain/grade-engine'
-import type { Assessment, Course, UserAssessmentState } from '@/domain/types'
+import type { Assessment, AssessmentInput, Course, UserAssessmentState } from '@/domain/types'
 import { AssessmentGradesForm } from './AssessmentGradesForm'
 import { GradeSummaryPanel } from './GradeSummaryPanel'
 
@@ -81,25 +80,27 @@ function CourseGradesView({ repository, userId, course, onSaved }: CourseGradesP
     <button type="button" onClick={() => setAttempt(value => value + 1)}>Повторить</button></div>
   if (!data) return <p role="status">Загружаем оценки…</p>
 
-  const { inputs, warnings } = resolveCourseLevelInputs(data.assessments, data.states)
+  // MVP: flat course formula only. Nested sub-formulas (`assessment-tree`) exist but are unused.
+  const inputs: AssessmentInput[] = data.assessments
+    .filter((assessment) => assessment.parentId === null)
+    .map((assessment) => {
+      const state = data.states.get(assessment.id)
+      return {
+        ...assessment,
+        status: state?.status ?? 'pending',
+        actualScore: state?.actualScore ?? null,
+        expectedScore: state?.expectedScore ?? null,
+      }
+    })
   const summary = computeGradeSummary({
     assessments: uniform ? applyUniformScenario(inputs, 7) : inputs,
     passingScore: course.passingScore, targetScore: data.target, gradingSupported: course.gradingSupported,
   })
-  const leaves = listDeadlineLeaves(data.assessments)
-  const leafIds = new Set(leaves.map((item) => item.id))
 
   return <section className="space-y-4" aria-label="Личные оценки">
     <h2 className="text-xl font-semibold">{course.title} · Мои оценки</h2>
     <p className="text-sm">Проходной балл: {course.passingScore} из 10.</p>
-    <p className="text-sm text-slate-600">
-      Оценки и сроки вводятся по элементам контроля и подзадачам. Составной элемент (например,
-      «Домашние задания») считается по своей линейной подформуле.
-    </p>
     {course.gradingNote && <p>{course.gradingNote}</p>}
-    {warnings.map((warning) => (
-      <p key={warning} className="text-sm text-amber-900">{warning}</p>
-    ))}
     <form onSubmit={saveGoal} className="flex flex-wrap items-end gap-3">
       <label>Моя цель по курсу<input type="number" min="0" max="10" step="any" required
         className="ml-2 w-20 rounded border border-slate-300 px-2 py-1" value={goalText} disabled={savingGoal}
@@ -115,47 +116,17 @@ function CourseGradesView({ repository, userId, course, onSaved }: CourseGradesP
       </button>
       {uniform && <p className="text-sm">Пробный сценарий: пустые ожидаемые баллы приняты за 7 только для расчёта.</p>}
       <GradeSummaryPanel summary={summary} />
-      {topLevelAssessments(data.assessments).map((root) => {
-        const children = childrenOf(data.assessments, root.id)
-        if (children.length === 0) {
-          return (
-            <AssessmentGradesForm
-              key={root.id}
-              assessment={root}
-              state={data.states.get(root.id)}
-              repository={repository}
-              userId={userId}
-              requiredScore={summary.requiredScoreByAssessment[root.id] ?? null}
-              onSaved={applySavedState}
-            />
-          )
-        }
-        const composite = inputs.find((item) => item.id === root.id)
-        return (
-          <div key={root.id} className="space-y-3 rounded-lg border border-slate-200 p-4">
-            <div>
-              <h3 className="font-semibold">{root.title}</h3>
-              <p className="text-sm text-slate-600">
-                Вес в курсе {root.weightBps / 100}% · подформула из {children.length} подзадач
-                {composite?.status === 'graded' && composite.actualScore !== null
-                  ? ` · итого по подформуле ${composite.actualScore.toFixed(2)}`
-                  : null}
-              </p>
-            </div>
-            {children.filter((child) => leafIds.has(child.id)).map((child) => (
-              <AssessmentGradesForm
-                key={child.id}
-                assessment={child}
-                state={data.states.get(child.id)}
-                repository={repository}
-                userId={userId}
-                requiredScore={null}
-                onSaved={applySavedState}
-              />
-            ))}
-          </div>
-        )
-      })}
+      {data.assessments.filter((assessment) => assessment.parentId === null).map((assessment) => (
+        <AssessmentGradesForm
+          key={assessment.id}
+          assessment={assessment}
+          state={data.states.get(assessment.id)}
+          repository={repository}
+          userId={userId}
+          requiredScore={summary.requiredScoreByAssessment[assessment.id] ?? null}
+          onSaved={applySavedState}
+        />
+      ))}
     </>}
   </section>
 }

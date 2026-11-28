@@ -1,5 +1,4 @@
 import type { AdssRepository } from '@/data/repositories'
-import { listDeadlineLeaves, resolveCourseLevelInputs } from '@/domain/assessment-tree'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { horizonDates } from '@/domain/scheduling'
 import type { Assessment, PassStatus, PlannerTask, UserAssessmentState } from '@/domain/types'
@@ -30,36 +29,47 @@ export async function loadPlannerData(repo: AdssRepository, userId: string, grou
       repo.listAssessments(course.id),
       repo.getGoal(userId, course.id),
     ])
-    const states = assessments.length > 0
-      ? await repo.listAssessmentStates(userId, assessments.map(({ id }) => id))
+    // MVP: flat control items; nested parentId rows are ignored if present.
+    const items = assessments.filter((assessment) => assessment.parentId === null)
+    const states = items.length > 0
+      ? await repo.listAssessmentStates(userId, items.map(({ id }) => id))
       : []
     const statesByAssessment = new Map(states.map((state) => [state.assessmentId, state]))
     const targetScore = goal?.targetScore ?? null
-    const { inputs } = resolveCourseLevelInputs(assessments, statesByAssessment)
+    const assessmentsWithState = items.map((assessment) => ({
+      assessment,
+      state: statesByAssessment.get(assessment.id),
+    }))
     const summary = computeGradeSummary({
-      assessments: inputs,
+      assessments: assessmentsWithState.map(({ assessment, state }) => ({
+        id: assessment.id,
+        title: assessment.title,
+        weightBps: assessment.weightBps,
+        isRequired: assessment.isRequired,
+        blockingMinScore: assessment.blockingMinScore,
+        status: state?.status ?? 'pending',
+        actualScore: state?.actualScore ?? null,
+        expectedScore: state?.expectedScore ?? null,
+      })),
       targetScore,
       passingScore: course.passingScore,
       gradingSupported: course.gradingSupported,
     })
-    const byId = new Map(assessments.map((item) => [item.id, item]))
-    const tasks = listDeadlineLeaves(assessments).map<PlannerTask>((leaf) => {
-      const assessment = byId.get(leaf.id)!
-      const state = statesByAssessment.get(leaf.id)
+    const tasks = assessmentsWithState.map<PlannerTask>(({ assessment, state }) => {
       const expectedScore = state?.expectedScore ?? null
-      const weight = leaf.weightBps / 10000
+      const weight = assessment.weightBps / 10000
       return {
         ...effort(assessment, state),
-        id: leaf.id,
-        title: leaf.title,
-        weightBps: leaf.weightBps,
-        isRequired: leaf.isRequired,
-        blockingMinScore: leaf.blockingMinScore,
+        id: assessment.id,
+        title: assessment.title,
+        weightBps: assessment.weightBps,
+        isRequired: assessment.isRequired,
+        blockingMinScore: assessment.blockingMinScore,
         status: state?.status ?? 'pending',
         expectedScore,
         courseId: course.id,
         courseTitle: course.title,
-        dueDate: leaf.dueDate,
+        dueDate: assessment.dueDate,
         gradingSupported: summary.valid,
         passingScore: course.passingScore,
         targetScore,

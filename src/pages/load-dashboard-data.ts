@@ -1,5 +1,4 @@
 import type { AdssRepository } from '@/data/repositories'
-import { listDeadlineLeaves, resolveCourseLevelInputs } from '@/domain/assessment-tree'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { buildStudyPlan } from '@/domain/priority-engine'
 import { horizonDates } from '@/domain/scheduling'
@@ -60,46 +59,60 @@ function effort(
   return { remainingMinutes: null, effortSource: 'unknown' }
 }
 
+/** MVP uses flat control items only; nested rows (if any) are ignored. */
+function flatAssessments(assessments: Assessment[]): Assessment[] {
+  return assessments.filter((item) => item.parentId === null)
+}
+
 async function loadCourseBundle(repo: AdssRepository, userId: string, course: Course) {
   const [assessments, goal] = await Promise.all([
     repo.listAssessments(course.id),
     repo.getGoal(userId, course.id),
   ])
+  const items = flatAssessments(assessments)
   const states =
-    assessments.length > 0
+    items.length > 0
       ? await repo.listAssessmentStates(
           userId,
-          assessments.map((item) => item.id),
+          items.map((item) => item.id),
         )
       : []
   const statesByAssessment = new Map(states.map((state) => [state.assessmentId, state]))
   const targetScore = goal?.targetScore ?? null
-  const { inputs, warnings: treeWarnings } = resolveCourseLevelInputs(assessments, statesByAssessment)
+  const assessmentsWithState = items.map((assessment) => ({
+    assessment,
+    state: statesByAssessment.get(assessment.id),
+  }))
   const summary = computeGradeSummary({
-    assessments: inputs,
+    assessments: assessmentsWithState.map(({ assessment, state }) => ({
+      id: assessment.id,
+      title: assessment.title,
+      weightBps: assessment.weightBps,
+      isRequired: assessment.isRequired,
+      blockingMinScore: assessment.blockingMinScore,
+      status: state?.status ?? 'pending',
+      actualScore: state?.actualScore ?? null,
+      expectedScore: state?.expectedScore ?? null,
+    })),
     targetScore,
     passingScore: course.passingScore,
     gradingSupported: course.gradingSupported,
   })
-  const leaves = listDeadlineLeaves(assessments)
-  const byId = new Map(assessments.map((item) => [item.id, item]))
-  const tasks = leaves.map<PlannerTask>((leaf) => {
-    const assessment = byId.get(leaf.id)!
-    const state = statesByAssessment.get(leaf.id)
+  const tasks = assessmentsWithState.map<PlannerTask>(({ assessment, state }) => {
     const expectedScore = state?.expectedScore ?? null
-    const weight = leaf.weightBps / 10000
+    const weight = assessment.weightBps / 10000
     return {
       ...effort(assessment, state),
-      id: leaf.id,
-      title: leaf.title,
-      weightBps: leaf.weightBps,
-      isRequired: leaf.isRequired,
-      blockingMinScore: leaf.blockingMinScore,
+      id: assessment.id,
+      title: assessment.title,
+      weightBps: assessment.weightBps,
+      isRequired: assessment.isRequired,
+      blockingMinScore: assessment.blockingMinScore,
       status: state?.status ?? 'pending',
       expectedScore,
       courseId: course.id,
       courseTitle: course.title,
-      dueDate: leaf.dueDate,
+      dueDate: assessment.dueDate,
       gradingSupported: summary.valid,
       passingScore: course.passingScore,
       targetScore,
@@ -108,14 +121,7 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       potentialGain: summary.valid && expectedScore !== null ? weight * expectedScore : null,
     }
   })
-  return {
-    assessments,
-    summary,
-    tasks,
-    treeWarnings,
-    leaves,
-    hasPersonalData: states.length > 0 || goal !== null,
-  }
+  return { assessments: items, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
 }
 
 export async function loadDashboardData(
@@ -188,12 +194,9 @@ export async function loadDashboardData(
       'Есть курсы с неподдерживаемой формулой — по ним нет числового академического риска.',
     )
   }
-  for (const warning of bundles.flatMap((bundle) => bundle.treeWarnings)) {
-    incompleteDataWarnings.push(warning)
-  }
-  if (bundles.some((bundle) => bundle.leaves.some((item) => item.dueDate === null))) {
+  if (bundles.some((bundle) => bundle.assessments.some((item) => item.dueDate === null))) {
     incompleteDataWarnings.push(
-      'У части элементов контроля (или подзадач) нет дедлайна — они не попадут в недельный план.',
+      'У части элементов контроля нет дедлайна — они не попадут в недельный план.',
     )
   }
   if (!hasAnyCapacity) {
