@@ -72,4 +72,5 @@ Context7 (CLI + skill, без MCP): один раз `npx ctx7@latest login` ил
 
 - При конфликте в `types.ts` / migrations — стоп, созвон/чат с владельцем интеграции
 - Миграции только аддитивные в одном направлении; не переписывать уже применённые файлы
+- Имена: следующий `NNNN_name.sql`; схему на prod не менять через MCP/SQL Editor в обход git (см. `docs/DEPLOY.md`)
 - Seed — только синтетика в `supabase/seed.sql`

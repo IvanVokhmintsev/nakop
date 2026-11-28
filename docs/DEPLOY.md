@@ -66,7 +66,13 @@ npx supabase db push
 - Push в `main`, если менялись `supabase/migrations/**` → Action `Supabase Migrate` → `supabase db push`.
 - Можно запустить вручную: Actions → Supabase Migrate → Run workflow.
 
-**Важно:** не переписывайте уже применённые migration-файлы — только новые `0002_…`, `0003_…`.
+### Правила имён и истории (обязательно)
+
+- Файлы только `NNNN_name.sql` (следующий свободный номер: `0007_…`). Версия в истории = префикс `NNNN`.
+- Не переписывайте уже применённые migration-файлы.
+- **Не** применяйте DDL через SQL Editor / MCP `apply_migration` «в обход» git: MCP пишет timestamp-версию (`20261128…`), а Action ждёт `000N` → `Remote migration versions not found`.
+- Единственный путь на prod: файл в `supabase/migrations/` → PR → merge в `main` → Action.
+- Если история уже разъехалась: выровнять remote под имена файлов (`supabase migration repair --status reverted <ts> --remote` / `--status applied 000N --remote`), не плодить вторые файлы с тем же номером.
 
 ---
 
