@@ -58,6 +58,15 @@ npm run build
 npm run dev
 ```
 
+### Сквозные тесты
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright сам запускает Vite в деморежиме на порту `4173`. Если Chromium уже установлен в системе, можно указать путь через `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
+
 ### Supabase
 
 1. Создать проект, включить Email Auth.
