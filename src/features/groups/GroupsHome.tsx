@@ -6,6 +6,7 @@ import { formatGroupCohortLabel } from '@/data/repositories'
 import { admissionYearOptions } from '@/domain/admission-year'
 import type { Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
+import { writeActiveGroupId } from '@/lib/active-group'
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
@@ -91,9 +92,13 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <p className="text-sm font-medium tracking-wide text-slate-500">ADSS</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Мои учебные группы</h1>
+      <p className="text-sm font-medium tracking-wide text-slate-500">ADSS · меню</p>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Группы</h1>
       <p className="mt-2 text-slate-600">
+        Смена активной группы, создание и вступление. Ближайшие дедлайны — на экране «Сегодня»
+        после выбора группы.
+      </p>
+      <p className="mt-1 text-sm text-slate-500">
         Режим: {identity.mode === 'supabase' ? 'Supabase' : 'локальное демо'}
       </p>
 
@@ -118,18 +123,23 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
       )}
 
       <section className="mt-8">
-        <h2 className="text-lg font-semibold">Группы</h2>
+        <h2 className="text-lg font-semibold">Мои группы</h2>
+        <p className="mt-1 text-sm text-slate-600">Выберите группу, чтобы открыть ближайшие дедлайны.</p>
         {groups === null ? (
           <p role="status" className="mt-2 text-slate-600">
             Загрузка…
           </p>
         ) : groups.length === 0 ? (
-          <p className="mt-2 text-slate-600">Пока нет групп. Создайте новую или вступите в существующую.</p>
+          <p className="mt-2 text-slate-600">Пока нет групп. Создайте новую или вступите в существующую ниже.</p>
         ) : (
           <ul id="my-groups" tabIndex={-1} className="mt-3 space-y-2">
             {groups.map((group) => (
               <li key={group.id} className="rounded-md border border-slate-200 px-3 py-2">
-                <Link className="font-medium underline-offset-2 hover:underline" to={`/g/${group.id}`}>
+                <Link
+                  className="font-medium underline-offset-2 hover:underline"
+                  to={`/g/${group.id}`}
+                  onClick={() => writeActiveGroupId(group.id)}
+                >
                   {group.name}
                 </Link>
                 <div className="text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>

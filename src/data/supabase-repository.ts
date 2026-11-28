@@ -72,6 +72,7 @@ interface CourseRow extends ChangeAuditRow {
 interface AssessmentRow extends ChangeAuditRow {
   id: string
   course_id: string
+  parent_id: string | null
   title: string
   weight_bps: number
   due_date: string | null
@@ -186,6 +187,7 @@ function toAssessment(row: AssessmentRow): Assessment {
   return {
     id: row.id,
     courseId: row.course_id,
+    parentId: row.parent_id ?? null,
     title: row.title,
     weightBps: row.weight_bps,
     dueDate: row.due_date,
@@ -242,6 +244,7 @@ function assessmentFields(input: Partial<UpsertAssessmentInput>) {
   scoreSchema.nullish().parse(input.blockingMinScore)
   validateMinutes(input.defaultEffortMinutes)
   return {
+    parent_id: input.parentId,
     title: input.title,
     weight_bps: input.weightBps,
     due_date: input.dueDate,

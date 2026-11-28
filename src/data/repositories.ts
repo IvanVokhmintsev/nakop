@@ -51,6 +51,8 @@ export interface UpsertCourseInput {
 
 export interface UpsertAssessmentInput {
   courseId: string
+  /** Top-level term when null/omitted; otherwise id of a top-level parent. */
+  parentId?: string | null
   title: string
   weightBps: number
   dueDate?: string | null

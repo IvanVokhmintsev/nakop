@@ -85,22 +85,31 @@ function CourseGradesView({ repository, userId, course, selectedWorkId, onSaved 
     <button type="button" onClick={() => setAttempt(value => value + 1)}>Повторить</button></div>
   if (!data) return <p role="status">Загружаем оценки…</p>
 
-  const inputs: AssessmentInput[] = data.assessments.map(assessment => {
-    const state = data.states.get(assessment.id)
-    return { ...assessment, status: state?.status ?? 'pending',
-      actualScore: state?.actualScore ?? null, expectedScore: state?.expectedScore ?? null }
-  })
+  // MVP: flat course formula only. Nested sub-formulas (`assessment-tree`) exist but are unused.
+  const inputs: AssessmentInput[] = data.assessments
+    .filter((assessment) => assessment.parentId === null)
+    .map((assessment) => {
+      const state = data.states.get(assessment.id)
+      return {
+        ...assessment,
+        status: state?.status ?? 'pending',
+        actualScore: state?.actualScore ?? null,
+        expectedScore: state?.expectedScore ?? null,
+      }
+    })
   const summary = computeGradeSummary({
     assessments: uniform ? applyUniformScenario(inputs, 7) : inputs,
     passingScore: course.passingScore, targetScore: data.target, gradingSupported: course.gradingSupported,
   })
 
+  const works = data.assessments.filter((assessment) => assessment.parentId === null)
+
   return <section className="space-y-4" aria-label="Личные оценки">
     <h2 className="text-xl font-semibold">Мои работы</h2>
-    {data.assessments.length === 0 ? <p>Работ пока нет. Их добавляет владелец или редактор в разделе «Задания и настройки курса».</p> : <>
+    {works.length === 0 ? <p>Работ пока нет. Их добавляет владелец или редактор в разделе «Задания и настройки курса».</p> : <>
       <p className="text-sm text-slate-600">Откройте работу, чтобы указать оставшееся время или записать оценку.</p>
       <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-        {data.assessments.map(assessment => <details key={assessment.id} name="course-work" open={assessment.id === selectedWorkId}>
+        {works.map(assessment => <details key={assessment.id} name="course-work" open={assessment.id === selectedWorkId}>
           <summary autoFocus={assessment.id === selectedWorkId} className="cursor-pointer break-words px-4 py-3 font-medium">
             <span>{assessment.title}</span>
             <span className="mt-1 block text-sm font-normal text-slate-600">

@@ -1,10 +1,11 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AppProviders } from '@/app/providers'
 import { GroupLayout } from '@/app/GroupLayout'
 import { AuthGate } from '@/features/auth'
 import { GroupsHome, GroupWorkspace } from '@/features/groups'
 import { CourseDetailPage } from '@/pages/CourseDetailPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { HomeRedirect } from '@/pages/HomeRedirect'
 import { PlannerPage } from '@/pages/PlannerPage'
 
 export default function App() {
@@ -15,8 +16,8 @@ export default function App() {
           <AuthGate>
             {(identity) => (
               <Routes>
-                <Route path="/" element={<Navigate to="/groups" replace />} />
-                <Route path="/login" element={<Navigate to="/groups" replace />} />
+                <Route path="/" element={<HomeRedirect identity={identity} />} />
+                <Route path="/login" element={<HomeRedirect identity={identity} />} />
                 <Route path="/groups" element={<GroupsHome identity={identity} />} />
                 <Route path="/g/:groupId" element={<GroupLayout identity={identity} />}>
                   <Route index element={<DashboardPage identity={identity} />} />
@@ -24,7 +25,7 @@ export default function App() {
                   <Route path="courses/:courseId" element={<CourseDetailPage identity={identity} />} />
                   <Route path="planner" element={<PlannerPage identity={identity} />} />
                 </Route>
-                <Route path="*" element={<Navigate to="/groups" replace />} />
+                <Route path="*" element={<HomeRedirect identity={identity} />} />
               </Routes>
             )}
           </AuthGate>

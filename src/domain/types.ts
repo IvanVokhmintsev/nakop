@@ -84,12 +84,21 @@ export interface Course {
   updatedAt: string
 }
 
-/** weightBps: 1000 = 10%. Sum must be 10000 for supported grading. */
+/**
+ * Control item in a course formula.
+ * weightBps: 1000 = 10%. Siblings in the active formula must sum to 10000.
+ * dueDate is the deadline for this control item (Europe/Moscow calendar day).
+ * parentId is reserved for a future one-level sub-formula; MVP keeps it null and
+ * uses a flat formula only (`assessment-tree` is unused in the product UI).
+ */
 export interface Assessment {
   id: string
   courseId: string
+  /** Reserved for nested subtasks; MVP always null. */
+  parentId: string | null
   title: string
   weightBps: number
+  /** Deadline of this control item; null means unknown, not infinite. */
   dueDate: string | null
   /** Module of intermediate attestation / session control; null = continuous / unknown. */
   module: number | null

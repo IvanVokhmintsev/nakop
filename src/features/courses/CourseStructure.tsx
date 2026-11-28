@@ -66,6 +66,8 @@ function draftToAssessmentInput(courseId: string, draft: AssessmentDraft): Upser
   const moduleRaw = draft.module.trim()
   return {
     courseId,
+    // MVP: flat formula only. Nested parentId support exists in the schema but is unused.
+    parentId: null,
     title: draft.title.trim(),
     weightBps: percentToBps(draft.weightPercent),
     dueDate: draft.dueDate.trim() || null,
@@ -109,7 +111,8 @@ function CourseStructureView({
   async function reload() {
     setError('')
     try {
-      setAssessments(await repository.listAssessments(course.id))
+      const rows = await repository.listAssessments(course.id)
+      setAssessments(rows.filter((item) => item.parentId === null))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить элементы контроля')
       setAssessments([])
@@ -215,6 +218,10 @@ function CourseStructureView({
 
       <div className="space-y-3">
         <h3 className="text-lg font-semibold">Элементы контроля</h3>
+        <p className="text-sm text-slate-600">
+          Дедлайн задаётся у элемента контроля (срок сдачи). Формула курса пока плоская: один уровень
+          весов без подформул.
+        </p>
         {assessments === null ? (
           <p role="status" className="text-slate-600">
             Загрузка…

@@ -29,12 +29,14 @@ export async function loadPlannerData(repo: AdssRepository, userId: string, grou
       repo.listAssessments(course.id),
       repo.getGoal(userId, course.id),
     ])
-    const states = assessments.length > 0
-      ? await repo.listAssessmentStates(userId, assessments.map(({ id }) => id))
+    // MVP: flat control items; nested parentId rows are ignored if present.
+    const items = assessments.filter((assessment) => assessment.parentId === null)
+    const states = items.length > 0
+      ? await repo.listAssessmentStates(userId, items.map(({ id }) => id))
       : []
     const statesByAssessment = new Map(states.map((state) => [state.assessmentId, state]))
     const targetScore = goal?.targetScore ?? null
-    const assessmentsWithState = assessments.map((assessment) => ({
+    const assessmentsWithState = items.map((assessment) => ({
       assessment,
       state: statesByAssessment.get(assessment.id),
     }))

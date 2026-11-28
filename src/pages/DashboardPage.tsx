@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
 import type { RankedTask } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
+import { writeActiveGroupId } from '@/lib/active-group'
 import { moscowDateString } from '@/domain/scheduling'
 import { Button, primaryActionClass } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import {
   passStatusLabel,
   type DashboardData,
 } from './load-dashboard-data'
+import type { UpcomingDeadline } from './upcoming-deadlines'
 
 export function DashboardPage({ identity }: { identity: AuthIdentity }) {
   const { groupId = '' } = useParams()
@@ -43,6 +45,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
   }
 
   useEffect(() => {
+    if (groupId) writeActiveGroupId(groupId)
     void reload()
   }, [identity.userId, groupId, today, repository])
 
@@ -110,8 +113,42 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
           </header>
 
           <section
-            aria-labelledby="today-heading"
+            aria-labelledby="deadlines-heading"
             className="mt-6 border-t border-slate-200 pt-6"
+          >
+            <h2 id="deadlines-heading" className="text-xl font-semibold tracking-tight">
+              Ближайшие дедлайны
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Сроки элементов контроля выбранной группы — ближайшие сверху. Без даты сюда не
+              попадают.
+            </p>
+            {data.upcomingDeadlines.length === 0 ? (
+              <EmptyBlock className="mt-4" title="Пока нет ближайших сроков">
+                {blockingSetupIncomplete ? (
+                  <p>Добавьте элементы контроля и даты сдачи в курсах группы.</p>
+                ) : (
+                  <p>У открытых заданий нет даты, либо всё уже закрыто.</p>
+                )}
+                <Link
+                  className="font-medium underline-offset-2 hover:underline"
+                  to={`/g/${groupId}/courses`}
+                >
+                  Перейти к курсам
+                </Link>
+              </EmptyBlock>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-200 border-y border-slate-200">
+                {data.upcomingDeadlines.map((item) => (
+                  <DeadlineRow key={item.assessmentId} item={item} groupId={groupId} />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="today-heading"
+            className="mt-8 border-t border-slate-200 pt-6"
           >
             <h2 id="today-heading" className="text-xl font-semibold tracking-tight">
               Что делать сегодня
@@ -309,5 +346,59 @@ function ClarificationList({ title, items }: { title: string; items: RankedTask[
         ))}
       </ul>
     </div>
+  )
+}
+
+const dateFormat = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Europe/Moscow',
+})
+
+function formatDueDate(dueDate: string) {
+  return dateFormat.format(new Date(`${dueDate}T12:00:00+03:00`))
+}
+
+function statusLabel(status: UpcomingDeadline['status']) {
+  switch (status) {
+    case 'pending':
+      return 'не начато'
+    case 'in_progress':
+      return 'в работе'
+    case 'submitted':
+      return 'сдано'
+    default:
+      return status
+  }
+}
+
+function DeadlineRow({ item, groupId }: { item: UpcomingDeadline; groupId: string }) {
+  return (
+    <li className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between">
+      <div className="min-w-0">
+        <Link
+          className="font-medium underline-offset-2 hover:underline"
+          to={`/g/${groupId}/courses/${item.courseId}`}
+        >
+          {item.title}
+        </Link>
+        <p className="text-sm text-slate-600">
+          {item.courseTitle}
+          {item.isRequired ? ' · обязательный' : ''}
+          {' · '}
+          {statusLabel(item.status)}
+        </p>
+      </div>
+      <p
+        className={
+          item.isOverdue
+            ? 'shrink-0 text-sm font-medium text-red-800'
+            : 'shrink-0 text-sm text-slate-700'
+        }
+      >
+        {item.isOverdue ? 'срок прошёл · ' : 'до '}
+        {formatDueDate(item.dueDate)}
+      </p>
+    </li>
   )
 }

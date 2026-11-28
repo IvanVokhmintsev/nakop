@@ -18,6 +18,12 @@ describe('loadDashboardData', () => {
     expect(data.plan).not.toBeNull()
     expect(data.plan?.incompleteCapacity).toBe(true)
     expect(data.plan?.todayRecommendation).toBeNull()
+    expect(data.upcomingDeadlines.map((item) => item.title)).toEqual([
+      'Контрольная',
+      'Проект',
+      'Экзамен',
+    ])
+    expect(data.upcomingDeadlines[0]?.dueDate).toBe('2026-11-30')
     expect(passStatusLabel('at_risk')).toMatch(/риск/i)
   })
 
@@ -46,8 +52,9 @@ describe('loadDashboardData', () => {
     const groupId = groups[0]!.id
     const courses = await repo.listCourses(groupId)
     const assessments = await repo.listAssessments(courses[0]!.id)
+    const quiz = assessments.find((item) => item.title === 'Контрольная')!
 
-    await repo.updateAssessment(DEMO_USER_ID, assessments[0]!.id, {
+    await repo.updateAssessment(DEMO_USER_ID, quiz.id, {
       dueDate: '2026-11-28',
     })
     await repo.upsertCapacity(DEMO_USER_ID, '2026-11-28', 120)

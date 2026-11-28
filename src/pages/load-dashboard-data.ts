@@ -13,6 +13,7 @@ import type {
   StudyPlan,
   UserAssessmentState,
 } from '@/domain/types'
+import { selectUpcomingDeadlines, type UpcomingDeadline } from './upcoming-deadlines'
 
 export type SetupStepId = 'courses' | 'assessments' | 'grades_or_goals' | 'capacity'
 
@@ -34,6 +35,7 @@ export interface DashboardData {
   membership: GroupMember
   courses: Course[]
   risks: CourseRisk[]
+  upcomingDeadlines: UpcomingDeadline[]
   plan: StudyPlan | null
   setupSteps: SetupStep[]
   incompleteDataWarnings: string[]
@@ -57,21 +59,27 @@ function effort(
   return { remainingMinutes: null, effortSource: 'unknown' }
 }
 
+/** MVP uses flat control items only; nested rows (if any) are ignored. */
+function flatAssessments(assessments: Assessment[]): Assessment[] {
+  return assessments.filter((item) => item.parentId === null)
+}
+
 async function loadCourseBundle(repo: AdssRepository, userId: string, course: Course) {
   const [assessments, goal] = await Promise.all([
     repo.listAssessments(course.id),
     repo.getGoal(userId, course.id),
   ])
+  const items = flatAssessments(assessments)
   const states =
-    assessments.length > 0
+    items.length > 0
       ? await repo.listAssessmentStates(
           userId,
-          assessments.map((item) => item.id),
+          items.map((item) => item.id),
         )
       : []
   const statesByAssessment = new Map(states.map((state) => [state.assessmentId, state]))
   const targetScore = goal?.targetScore ?? null
-  const assessmentsWithState = assessments.map((assessment) => ({
+  const assessmentsWithState = items.map((assessment) => ({
     assessment,
     state: statesByAssessment.get(assessment.id),
   }))
@@ -113,7 +121,7 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       potentialGain: summary.valid && expectedScore !== null ? weight * expectedScore : null,
     }
   })
-  return { assessments, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
+  return { assessments: items, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
 }
 
 export async function loadDashboardData(
@@ -187,7 +195,9 @@ export async function loadDashboardData(
     )
   }
   if (bundles.some((bundle) => bundle.assessments.some((item) => item.dueDate === null))) {
-    incompleteDataWarnings.push('У части заданий нет дедлайна — они не попадут в недельный план.')
+    incompleteDataWarnings.push(
+      'У части элементов контроля нет дедлайна — они не попадут в недельный план.',
+    )
   }
   if (!hasAnyCapacity) {
     incompleteDataWarnings.push(
@@ -196,6 +206,7 @@ export async function loadDashboardData(
   }
 
   const tasks = bundles.flatMap((bundle) => bundle.tasks)
+  const upcomingDeadlines = selectUpcomingDeadlines(tasks, today)
   const plan =
     courses.length === 0 || assessmentCount === 0
       ? null
@@ -210,6 +221,7 @@ export async function loadDashboardData(
     membership,
     courses,
     risks,
+    upcomingDeadlines,
     plan,
     setupSteps,
     incompleteDataWarnings,

@@ -21,7 +21,7 @@ const specialtyId = '00000000-0000-4000-8000-000000000010'
 const cohortId = '00000000-0000-4000-8000-000000000011'
 const groupId = '00000000-0000-4000-8000-000000000002'
 const courseId = '00000000-0000-4000-8000-000000000003'
-const storageKey = 'adss-demo-v4'
+const storageKey = 'adss-demo-v7'
 
 interface DemoData {
   profiles: Record<string, Profile>
@@ -63,12 +63,38 @@ function initialData(): DemoData {
       gradingNote: null, ...source, ...audit,
     }],
     assessments: [
-      { title: 'Контрольная', weightBps: 3000, defaultEffortMinutes: 60, blockingMinScore: null, module: 1 },
-      { title: 'Проект', weightBps: 3000, defaultEffortMinutes: 180, blockingMinScore: null, module: 2 },
-      { title: 'Экзамен', weightBps: 4000, defaultEffortMinutes: 120, blockingMinScore: 4, module: 2 },
+      {
+        title: 'Контрольная',
+        weightBps: 3000,
+        defaultEffortMinutes: 60,
+        blockingMinScore: null,
+        dueDate: '2026-11-30',
+        module: 1,
+      },
+      {
+        title: 'Проект',
+        weightBps: 3000,
+        defaultEffortMinutes: 180,
+        blockingMinScore: null,
+        dueDate: '2026-12-05',
+        module: 2,
+      },
+      {
+        title: 'Экзамен',
+        weightBps: 4000,
+        defaultEffortMinutes: 120,
+        blockingMinScore: 4,
+        dueDate: '2026-12-20',
+        module: 2,
+      },
     ].map((assessment, index) => ({
-      id: `00000000-0000-4000-8000-00000000000${index + 4}`, courseId, dueDate: null,
-      isRequired: true, ...assessment, ...source, ...audit,
+      id: `00000000-0000-4000-8000-00000000000${index + 4}`,
+      courseId,
+      parentId: null,
+      isRequired: true,
+      ...assessment,
+      ...source,
+      ...audit,
     })),
     goals: [],
     states: [],
@@ -117,6 +143,14 @@ function validateCourse(course: Course) {
   scoreSchema.parse(course.passingScore)
   if (course.sourceUrl !== null) httpUrlSchema.parse(course.sourceUrl)
   return course
+}
+
+function assertValidParent(existing: Assessment[], assessment: Assessment) {
+  if (assessment.parentId === null) return
+  if (assessment.parentId === assessment.id) throw new Error('Проверьте введённые данные')
+  const parent = existing.find((item) => item.id === assessment.parentId)
+  if (!parent || parent.courseId !== assessment.courseId) throw new Error('Проверьте введённые данные')
+  if (parent.parentId !== null) throw new Error('Подзадача может быть только у элемента верхнего уровня')
 }
 
 function validateAssessment(assessment: Assessment) {
@@ -338,15 +372,24 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     async createAssessment(editorId, input) {
       requireUserId(editorId)
       const assessment = validateAssessment({
-        id: crypto.randomUUID(), courseId: input.courseId, title: input.title,
-        weightBps: input.weightBps, isRequired: input.isRequired, dueDate: input.dueDate ?? null,
+        id: crypto.randomUUID(),
+        courseId: input.courseId,
+        parentId: input.parentId ?? null,
+        title: input.title,
+        weightBps: input.weightBps,
+        isRequired: input.isRequired,
+        dueDate: input.dueDate ?? null,
         module: input.module ?? null,
-        blockingMinScore: input.blockingMinScore ?? null, defaultEffortMinutes: input.defaultEffortMinutes ?? null,
-        sourceNote: input.sourceNote ?? null, sourceUrl: input.sourceUrl ?? null, ...audit(editorId),
+        blockingMinScore: input.blockingMinScore ?? null,
+        defaultEffortMinutes: input.defaultEffortMinutes ?? null,
+        sourceNote: input.sourceNote ?? null,
+        sourceUrl: input.sourceUrl ?? null,
+        ...audit(editorId),
       })
       return change((data) => {
         const course = requireRecord(data.courses.find((item) => item.id === assessment.courseId))
         requireEditor(data, course.groupId, editorId)
+        assertValidParent(data.assessments, assessment)
         data.assessments.push(assessment)
         return assessment
       })
@@ -360,6 +403,10 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         if (nextCourseId !== undefined && nextCourseId !== current.courseId) throw new Error('Нельзя перенести задание в другой курс')
         if (Object.values(patch).every((value) => value === undefined)) throw new Error('Не указаны поля задания')
         const assessment = validateAssessment({ ...mergeDefined(current, patch), ...audit(editorId) })
+        assertValidParent(
+          data.assessments.filter((row) => row.id !== assessmentId),
+          assessment,
+        )
         return replace(data.assessments, assessment, (row) => row.id === assessmentId)
       })
     },

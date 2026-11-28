@@ -1,5 +1,8 @@
+import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useParams } from 'react-router-dom'
+import { createRepository } from '@/data/create-repository'
 import type { AuthIdentity } from '@/features/auth'
+import { writeActiveGroupId } from '@/lib/active-group'
 import { cn } from '@/lib/utils'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -11,6 +14,21 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 export function GroupLayout({ identity }: { identity: AuthIdentity }) {
   const { groupId = '' } = useParams()
   const base = `/g/${groupId}`
+  const repository = useMemo(() => createRepository(), [])
+  const [groupName, setGroupName] = useState('')
+
+  useEffect(() => {
+    if (!groupId) return
+    writeActiveGroupId(groupId)
+    let cancelled = false
+    void repository.listMyGroups(identity.userId).then((groups) => {
+      if (cancelled) return
+      setGroupName(groups.find((group) => group.id === groupId)?.name ?? '')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [groupId, identity.userId, repository])
 
   return (
     <div className="min-h-screen">
@@ -19,13 +37,10 @@ export function GroupLayout({ identity }: { identity: AuthIdentity }) {
           <div className="min-w-0">
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">ADSS</p>
             <p className="truncate text-sm text-slate-600">
-              Группа · режим {identity.mode === 'demo' ? 'демо' : 'Supabase'}
+              {groupName || 'Группа'} · режим {identity.mode === 'demo' ? 'демо' : 'Supabase'}
             </p>
           </div>
-          <nav aria-label="Разделы группы" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-            <NavLink to="/groups" className={linkClass} end>
-              Группы
-            </NavLink>
+          <nav aria-label="Разделы приложения" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
             <NavLink to={base} className={linkClass} end>
               Сегодня
             </NavLink>
@@ -34,6 +49,9 @@ export function GroupLayout({ identity }: { identity: AuthIdentity }) {
             </NavLink>
             <NavLink to={`${base}/planner`} className={linkClass}>
               План
+            </NavLink>
+            <NavLink to="/groups" className={linkClass}>
+              Группы
             </NavLink>
           </nav>
         </div>
