@@ -11,8 +11,6 @@ import { clearActiveGroupId, readActiveGroupId, writeActiveGroupId } from '@/lib
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
-const leaveButtonClass =
-  'rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50'
 const NEW_SPECIALTY = '__new__'
 
 export function GroupsHome({ identity }: { identity: AuthIdentity }) {
@@ -23,6 +21,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
   const [specialties, setSpecialties] = useState<Specialty[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [leavingGroupId, setLeavingGroupId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [specialtyChoice, setSpecialtyChoice] = useState('')
   const [specialtyName, setSpecialtyName] = useState('')
@@ -93,18 +92,16 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
     }
   }
 
-  async function leaveGroup(groupId: string, groupName: string) {
-    if (!window.confirm(`Выйти из группы «${groupName}»? Личные оценки по её курсам останутся у вас.`)) {
-      return
-    }
+  async function confirmLeave(groupId: string) {
     setBusy(true)
     setError('')
     try {
       await repository.leaveGroup(identity.userId, groupId)
       if (readActiveGroupId() === groupId) clearActiveGroupId()
+      setLeavingGroupId(null)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось выйти из группы')
+      setError(err instanceof Error ? err.message : 'Не удалось покинуть группу')
     } finally {
       setBusy(false)
     }
@@ -120,7 +117,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
     <main className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Группы</h1>
       <p className="mt-2 text-slate-600">
-        Создание, вступление и выход. Дедлайны всех групп собраны на экране «Сегодня».
+        Создайте группу или вступите в существующую. Общий календарь дедлайнов — на экране «Сегодня».
       </p>
       <p className="mt-1 text-sm text-slate-500">
         Режим: {identity.mode === 'supabase' ? 'Supabase' : 'локальное демо'}
@@ -146,9 +143,6 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
 
       <section className="mt-8">
         <h2 className="text-lg font-semibold">Мои группы</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Откройте группу для курсов и плана или выйдите, если группа больше не нужна.
-        </p>
         {groups === null ? (
           <p role="status" className="mt-2 text-slate-600">
             Загрузка…
@@ -156,34 +150,65 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
         ) : groups.length === 0 ? (
           <p className="mt-2 text-slate-600">Пока нет групп. Создайте новую или вступите в существующую ниже.</p>
         ) : (
-          <ul id="my-groups" tabIndex={-1} className="mt-3 space-y-2">
-            {groups.map((group) => (
-              <li key={group.id} className="flex flex-col gap-2 rounded-md border border-slate-200 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <Link
-                    className="font-medium underline-offset-2 hover:underline"
-                    to={`/g/${group.id}`}
-                    onClick={() => writeActiveGroupId(group.id)}
-                  >
-                    {group.name}
-                  </Link>
-                  <div className="text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Link className={primaryActionClass} to={`/g/${group.id}`}>
-                    Открыть
-                  </Link>
-                  <button
-                    type="button"
-                    className={leaveButtonClass}
-                    disabled={busy}
-                    onClick={() => void leaveGroup(group.id, group.name)}
-                  >
-                    Выйти из группы
-                  </button>
-                </div>
-              </li>
-            ))}
+          <ul id="my-groups" tabIndex={-1} className="mt-3 divide-y divide-slate-200 border-y border-slate-200">
+            {groups.map((group) => {
+              const confirming = leavingGroupId === group.id
+              return (
+                <li key={group.id} className="py-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <Link
+                        className="font-medium text-slate-900 underline-offset-2 hover:underline"
+                        to={`/g/${group.id}`}
+                        onClick={() => writeActiveGroupId(group.id)}
+                      >
+                        {group.name}
+                      </Link>
+                      <div className="mt-0.5 text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>
+                    </div>
+                    {!confirming ? (
+                      <button
+                        type="button"
+                        className="shrink-0 pt-0.5 text-sm text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => setLeavingGroupId(group.id)}
+                      >
+                        Покинуть
+                      </button>
+                    ) : null}
+                  </div>
+                  {confirming ? (
+                    <div
+                      role="group"
+                      aria-label={`Подтверждение выхода из «${group.name}»`}
+                      className="mt-3 rounded-md bg-slate-50 px-3 py-3"
+                    >
+                      <p className="text-sm text-slate-700">
+                        Покинуть «{group.name}»? Личные оценки по курсам этой группы останутся у вас.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                          disabled={busy}
+                          onClick={() => void confirmLeave(group.id)}
+                        >
+                          {busy ? 'Выходим…' : 'Покинуть группу'}
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-md px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-200/70 disabled:opacity-50"
+                          disabled={busy}
+                          onClick={() => setLeavingGroupId(null)}
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
