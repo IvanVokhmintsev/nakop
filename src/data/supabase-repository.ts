@@ -60,6 +60,7 @@ interface CourseRow extends ChangeAuditRow {
   title: string
   course_key: string | null
   term: string
+  modules: number[] | null
   teacher_name: string | null
   passing_score: number
   grading_supported: boolean
@@ -74,6 +75,7 @@ interface AssessmentRow extends ChangeAuditRow {
   title: string
   weight_bps: number
   due_date: string | null
+  module: number | null
   is_required: boolean
   blocking_min_score: number | null
   default_effort_minutes: number | null
@@ -168,6 +170,7 @@ function toCourse(row: CourseRow): Course {
     title: row.title,
     courseKey: row.course_key,
     term: row.term,
+    modules: [...(row.modules ?? [])].sort((a, b) => a - b),
     teacherName: row.teacher_name,
     passingScore: row.passing_score,
     gradingSupported: row.grading_supported,
@@ -186,6 +189,7 @@ function toAssessment(row: AssessmentRow): Assessment {
     title: row.title,
     weightBps: row.weight_bps,
     dueDate: row.due_date,
+    module: row.module,
     isRequired: row.is_required,
     blockingMinScore: row.blocking_min_score,
     defaultEffortMinutes: row.default_effort_minutes,
@@ -223,6 +227,7 @@ function courseFields(input: Partial<UpsertCourseInput>) {
     title: input.title,
     course_key: input.courseKey,
     term: input.term,
+    ...(input.modules !== undefined ? { modules: input.modules } : {}),
     teacher_name: input.teacherName,
     passing_score: input.passingScore,
     grading_supported: input.gradingSupported,
@@ -240,6 +245,7 @@ function assessmentFields(input: Partial<UpsertAssessmentInput>) {
     title: input.title,
     weight_bps: input.weightBps,
     due_date: input.dueDate,
+    ...(input.module !== undefined ? { module: input.module } : {}),
     is_required: input.isRequired,
     blocking_min_score: input.blockingMinScore,
     default_effort_minutes: input.defaultEffortMinutes,

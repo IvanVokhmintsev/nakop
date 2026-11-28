@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from '@/data/repositories'
+import { formatModulesLabel, requireHseModules } from '@/domain/hse-modules'
 import type { Assessment, Course } from '@/domain/types'
 import { WeightSumIndicator } from './WeightSumIndicator'
 import { formatWeightPercent, sumWeightBps } from './weight-sum'
@@ -18,6 +19,7 @@ function emptyAssessmentDraft(): AssessmentDraft {
     title: '',
     weightPercent: '10',
     dueDate: '',
+    module: '',
     isRequired: true,
     blockingMinScore: '',
     defaultEffortMinutes: '',
@@ -30,11 +32,21 @@ interface AssessmentDraft {
   title: string
   weightPercent: string
   dueDate: string
+  module: string
   isRequired: boolean
   blockingMinScore: string
   defaultEffortMinutes: string
   sourceNote: string
   sourceUrl: string
+}
+
+function parseModulesInput(raw: string): number[] {
+  const values = raw
+    .split(/[,\s]+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map(Number)
+  return requireHseModules(values)
 }
 
 function toOptionalNumber(raw: string): number | null {
@@ -50,11 +62,13 @@ function percentToBps(raw: string): number {
 }
 
 function draftToAssessmentInput(courseId: string, draft: AssessmentDraft): UpsertAssessmentInput {
+  const moduleRaw = draft.module.trim()
   return {
     courseId,
     title: draft.title.trim(),
     weightBps: percentToBps(draft.weightPercent),
     dueDate: draft.dueDate.trim() || null,
+    module: moduleRaw ? requireHseModules([Number(moduleRaw)])[0]! : null,
     isRequired: draft.isRequired,
     blockingMinScore: toOptionalNumber(draft.blockingMinScore),
     defaultEffortMinutes: toOptionalNumber(draft.defaultEffortMinutes),
@@ -81,6 +95,7 @@ function CourseStructureView({
   const [courseForm, setCourseForm] = useState({
     title: course.title,
     term: course.term,
+    modules: course.modules.join(', '),
     teacherName: course.teacherName ?? '',
     passingScore: String(course.passingScore),
     gradingNote: course.gradingNote ?? '',
@@ -111,6 +126,7 @@ function CourseStructureView({
       const patch: Partial<UpsertCourseInput> = {
         title: courseForm.title.trim(),
         term: courseForm.term.trim(),
+        modules: parseModulesInput(courseForm.modules),
         teacherName: courseForm.teacherName.trim() || null,
         passingScore: Number(courseForm.passingScore),
         gradingSupported: true,
@@ -167,7 +183,7 @@ function CourseStructureView({
       <header className="space-y-1">
         <h2 className="text-xl font-semibold tracking-tight">{course.title}</h2>
         <p className="text-sm text-slate-600">
-          Общая структура курса
+          Общая структура курса · {formatModulesLabel(course.modules)}
           {sourceUpdated ? ` · обновлено ${sourceUpdated}` : null}
           {course.sourceNote ? ` · ${course.sourceNote}` : null}
           {course.sourceUrl ? (
@@ -206,6 +222,16 @@ function CourseStructureView({
             disabled={!canEdit || busy}
             onChange={(e) => setCourseForm((c) => ({ ...c, term: e.target.value }))}
             required
+          />
+        </label>
+        <label className={labelClass}>
+          Модули (1–4, через запятую)
+          <input
+            className={fieldClass}
+            value={courseForm.modules}
+            placeholder="1, 2"
+            disabled={!canEdit || busy}
+            onChange={(e) => setCourseForm((c) => ({ ...c, modules: e.target.value }))}
           />
         </label>
         <label className={labelClass}>
@@ -288,6 +314,7 @@ function CourseStructureView({
                     <tr className="border-b border-slate-200 text-slate-600">
                       <th className="px-2 py-2 font-medium">Название</th>
                       <th className="px-2 py-2 font-medium">Вес</th>
+                      <th className="px-2 py-2 font-medium">Модуль</th>
                       <th className="px-2 py-2 font-medium">Срок</th>
                       <th className="px-2 py-2 font-medium">Обязат.</th>
                       <th className="px-2 py-2 font-medium">Блок. мин.</th>
@@ -348,6 +375,19 @@ function CourseStructureView({
               value={draft.dueDate}
               disabled={busy}
               onChange={(e) => setDraft((d) => ({ ...d, dueDate: e.target.value }))}
+            />
+          </label>
+          <label className={labelClass}>
+            Модуль (1–4, пусто = текущий/непрерывный)
+            <input
+              className={fieldClass}
+              type="number"
+              min={1}
+              max={4}
+              step={1}
+              value={draft.module}
+              disabled={busy}
+              onChange={(e) => setDraft((d) => ({ ...d, module: e.target.value }))}
             />
           </label>
           <label className={labelClass}>
@@ -433,6 +473,7 @@ function AssessmentRow({
   const [title, setTitle] = useState(assessment.title)
   const [weightPercent, setWeightPercent] = useState(String(assessment.weightBps / 100))
   const [dueDate, setDueDate] = useState(assessment.dueDate ?? '')
+  const [module, setModule] = useState(assessment.module === null ? '' : String(assessment.module))
   const [isRequired, setIsRequired] = useState(assessment.isRequired)
   const [blockingMinScore, setBlockingMinScore] = useState(
     assessment.blockingMinScore === null ? '' : String(assessment.blockingMinScore),
@@ -445,6 +486,7 @@ function AssessmentRow({
     setTitle(assessment.title)
     setWeightPercent(String(assessment.weightBps / 100))
     setDueDate(assessment.dueDate ?? '')
+    setModule(assessment.module === null ? '' : String(assessment.module))
     setIsRequired(assessment.isRequired)
     setBlockingMinScore(assessment.blockingMinScore === null ? '' : String(assessment.blockingMinScore))
     setEffort(assessment.defaultEffortMinutes === null ? '' : String(assessment.defaultEffortMinutes))
@@ -456,6 +498,7 @@ function AssessmentRow({
       <tr className="border-b border-slate-100 align-top">
         <td className="px-2 py-2 font-medium">{assessment.title}</td>
         <td className="px-2 py-2">{formatWeightPercent(assessment.weightBps)}</td>
+        <td className="px-2 py-2">{assessment.module ?? '—'}</td>
         <td className="px-2 py-2">{assessment.dueDate ?? '—'}</td>
         <td className="px-2 py-2">{assessment.isRequired ? 'да' : 'нет'}</td>
         <td className="px-2 py-2">{assessment.blockingMinScore ?? '—'}</td>
@@ -491,6 +534,18 @@ function AssessmentRow({
           value={weightPercent}
           disabled={busy}
           onChange={(e) => setWeightPercent(e.target.value)}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <input
+          className={fieldClass}
+          type="number"
+          min={1}
+          max={4}
+          step={1}
+          value={module}
+          disabled={busy}
+          onChange={(e) => setModule(e.target.value)}
         />
       </td>
       <td className="px-2 py-2">
@@ -544,6 +599,7 @@ function AssessmentRow({
                 title: title.trim(),
                 weightBps: percentToBps(weightPercent),
                 dueDate: dueDate.trim() || null,
+                module: module.trim() ? requireHseModules([Number(module)])[0]! : null,
                 isRequired,
                 blockingMinScore: toOptionalNumber(blockingMinScore),
                 defaultEffortMinutes: toOptionalNumber(effort),

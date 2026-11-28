@@ -36,11 +36,16 @@ describe('parseHseCourseImport', () => {
     expect(draft.course.title).toBe('Микроэкономика')
     expect(draft.course.courseKey).toBe('hse-1163603025')
     expect(draft.course.term).toBe('2026/2027')
+    expect(draft.course.modules).toEqual([1, 2])
     expect(draft.course.teacherName).toBe('Аносова Анна Витальевна')
     expect(draft.course.gradingSupported).toBe(true)
     expect(draft.importable).toBe(true)
     expect(draft.assessments).toHaveLength(4)
     expect(draft.assessments.reduce((sum, item) => sum + item.weightBps, 0)).toBe(10000)
+    expect(draft.assessments.find((item) => item.title === 'Экзамен')).toMatchObject({
+      module: 2,
+      dueDate: '2026-12-30',
+    })
     expect(draft.course.sourceUrl).toContain('1163603025')
   })
 
