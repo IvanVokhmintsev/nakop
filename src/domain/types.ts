@@ -30,10 +30,31 @@ export interface Profile {
   createdAt: string
 }
 
+/** Специальность (справочник). */
+export interface Specialty {
+  id: string
+  name: string
+  code: string | null
+}
+
+/**
+ * Курс (поток): специальность + год поступления.
+ * Не путать с `Course` — дисциплиной/offering внутри группы.
+ */
+export interface ProgramCohort {
+  id: string
+  specialtyId: string
+  admissionYear: number
+}
+
 export interface StudyGroup {
   id: string
   name: string
-  academicYear: string
+  /** FK на курс (program_cohorts). */
+  cohortId: string
+  specialtyId: string
+  specialtyName: string
+  admissionYear: number
   ownerId: string
   createdAt: string
 }

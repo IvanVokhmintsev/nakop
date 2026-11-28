@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
-import { canEditGroupStructure } from '@/data/repositories'
-import { academicYearOptions } from '@/domain/academic-year'
-import type { Course, GroupMember, StudyGroup } from '@/domain/types'
+import { canEditGroupStructure, formatGroupCohortLabel } from '@/data/repositories'
+import { currentAcademicYear } from '@/domain/academic-year'
+import { admissionYearOptions } from '@/domain/admission-year'
+import type { Course, GroupMember, Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 import { CourseStructure } from '@/features/courses'
 
@@ -11,6 +12,7 @@ const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
 const secondaryButtonClass =
   'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 disabled:opacity-50'
+const NEW_SPECIALTY = '__new__'
 
 export function GroupWorkspace({ identity }: { identity: AuthIdentity }) {
   const { groupId = '' } = useParams()
@@ -19,16 +21,19 @@ export function GroupWorkspace({ identity }: { identity: AuthIdentity }) {
 
 function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; groupId: string }) {
   const repository = useMemo(() => createRepository(), [])
-  const yearOptions = useMemo(() => academicYearOptions(), [])
+  const yearOptions = useMemo(() => admissionYearOptions(), [])
   const [group, setGroup] = useState<StudyGroup | null>(null)
   const [membership, setMembership] = useState<GroupMember | null>(null)
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [specialties, setSpecialties] = useState<Specialty[]>([])
   const [courses, setCourses] = useState<Course[] | null>(null)
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [editName, setEditName] = useState('')
-  const [editYear, setEditYear] = useState('')
+  const [editSpecialtyChoice, setEditSpecialtyChoice] = useState('')
+  const [editSpecialtyName, setEditSpecialtyName] = useState('')
+  const [editAdmissionYear, setEditAdmissionYear] = useState(yearOptions[0] ?? new Date().getFullYear())
   const [courseTitle, setCourseTitle] = useState('')
   const [courseTerm, setCourseTerm] = useState('')
   const [passingScore, setPassingScore] = useState('4')
@@ -39,11 +44,12 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
   async function reload() {
     setError('')
     try {
-      const [groups, member, memberList, courseList] = await Promise.all([
+      const [groups, member, memberList, courseList, specialtyList] = await Promise.all([
         repository.listMyGroups(identity.userId),
         repository.getMembership(groupId, identity.userId),
         repository.listMembers(groupId),
         repository.listCourses(groupId),
+        repository.listSpecialties(),
       ])
       const found = groups.find((item) => item.id === groupId) ?? null
       if (!found || !member) {
@@ -56,11 +62,14 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
       }
       setGroup(found)
       setEditName(found.name)
-      setEditYear(found.academicYear)
+      setEditSpecialtyChoice(found.specialtyId)
+      setEditSpecialtyName(found.specialtyName)
+      setEditAdmissionYear(found.admissionYear)
+      setSpecialties(specialtyList)
       setMembership(member)
       setMembers(memberList)
       setCourses(courseList)
-      setCourseTerm((current) => current || found.academicYear)
+      setCourseTerm((current) => current || currentAcademicYear())
       setSelectedCourseId((current) => {
         if (current && courseList.some((course) => course.id === current)) return current
         return courseList[0]?.id ?? null
@@ -83,10 +92,15 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
     try {
       const updated = await repository.updateGroup(identity.userId, groupId, {
         name: editName,
-        academicYear: editYear,
+        admissionYear: editAdmissionYear,
+        specialtyId: editSpecialtyChoice === NEW_SPECIALTY ? null : editSpecialtyChoice,
+        specialtyName: editSpecialtyChoice === NEW_SPECIALTY ? editSpecialtyName : null,
       })
       setGroup(updated)
-      setCourseTerm((current) => (current === group?.academicYear ? updated.academicYear : current))
+      setEditSpecialtyChoice(updated.specialtyId)
+      setEditSpecialtyName(updated.specialtyName)
+      setEditAdmissionYear(updated.admissionYear)
+      setSpecialties(await repository.listSpecialties())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить группу')
     } finally {
@@ -119,9 +133,9 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
 
   const yearSelectOptions = useMemo(() => {
     const options = [...yearOptions]
-    if (editYear && !options.includes(editYear)) options.unshift(editYear)
+    if (editAdmissionYear && !options.includes(editAdmissionYear)) options.unshift(editAdmissionYear)
     return options
-  }, [yearOptions, editYear])
+  }, [yearOptions, editAdmissionYear])
 
   if (!groupId) {
     return (
@@ -144,7 +158,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         <header className="mt-4 space-y-1">
           <h1 className="text-3xl font-semibold tracking-tight">{group.name}</h1>
           <p className="text-slate-600">
-            {group.academicYear}
+            {formatGroupCohortLabel(group)}
             {membership ? ` · ваша роль: ${roleLabel(membership.role)}` : null}
             {` · участников: ${members.length}`}
           </p>
@@ -173,11 +187,39 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
             aria-label="Название группы"
           />
           <label className="block text-sm text-slate-700">
-            Учебный год
+            Специальность
             <select
               className={`${fieldClass} mt-1`}
-              value={editYear}
-              onChange={(e) => setEditYear(e.target.value)}
+              value={editSpecialtyChoice}
+              onChange={(e) => setEditSpecialtyChoice(e.target.value)}
+              required
+              disabled={busy}
+            >
+              {specialties.map((specialty) => (
+                <option key={specialty.id} value={specialty.id}>
+                  {specialty.name}
+                </option>
+              ))}
+              <option value={NEW_SPECIALTY}>Новая специальность…</option>
+            </select>
+          </label>
+          {editSpecialtyChoice === NEW_SPECIALTY && (
+            <input
+              className={fieldClass}
+              value={editSpecialtyName}
+              onChange={(e) => setEditSpecialtyName(e.target.value)}
+              required
+              disabled={busy}
+              placeholder="Название специальности"
+              aria-label="Название специальности"
+            />
+          )}
+          <label className="block text-sm text-slate-700">
+            Год поступления
+            <select
+              className={`${fieldClass} mt-1`}
+              value={editAdmissionYear}
+              onChange={(e) => setEditAdmissionYear(Number(e.target.value))}
               required
               disabled={busy}
             >
@@ -196,7 +238,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
 
       <section className="mt-8 space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold">Курсы</h2>
+          <h2 className="text-lg font-semibold">Предметы</h2>
           {courses && courses.length > 0 && (
             <label className="text-sm text-slate-700">
               Выбранный курс{' '}
@@ -217,10 +259,10 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
 
         {courses === null ? (
           <p role="status" className="text-slate-600">
-            Загрузка курсов…
+            Загрузка предметов…
           </p>
         ) : courses.length === 0 ? (
-          <p className="text-slate-600">В группе пока нет курсов.</p>
+          <p className="text-slate-600">В группе пока нет предметов.</p>
         ) : null}
 
         {canEdit && (
@@ -228,7 +270,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
             className="grid gap-3 rounded-md border border-dashed border-slate-300 p-4 md:grid-cols-2"
             onSubmit={(e) => void createCourse(e)}
           >
-            <h3 className="text-base font-semibold md:col-span-2">Добавить курс</h3>
+            <h3 className="text-base font-semibold md:col-span-2">Добавить предмет</h3>
             <input
               className={fieldClass}
               placeholder="Название дисциплины"
@@ -259,7 +301,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
             />
             <div className="md:col-span-2">
               <button className={buttonClass} disabled={busy}>
-                Создать курс
+                Создать предмет
               </button>
             </div>
           </form>
@@ -285,7 +327,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
 
         {!canEdit && membership?.role === 'student' && (
           <p className="text-sm text-slate-600">
-            Редактирование общей структуры доступно owner/editor. Вы видите те же курсы и элементы
+            Редактирование общей структуры доступно owner/editor. Вы видите те же предметы и элементы
             контроля, что и остальные участники.
           </p>
         )}

@@ -38,7 +38,18 @@ describe('demo repository', () => {
     const storage = memoryStorage()
     const repo = createDemoRepository(storage)
     const studentId = '11111111-1111-4111-8111-111111111111'
-    const { group } = await repo.createGroup(DEMO_USER_ID, { name: 'Демо: тест', academicYear: '2026/2027' })
+    const { group } = await repo.createGroup(DEMO_USER_ID, {
+      name: 'Демо: тест',
+      specialtyName: 'Бизнес-информатика',
+      admissionYear: 2024,
+    })
+    expect(group).toMatchObject({
+      specialtyName: 'Бизнес-информатика',
+      admissionYear: 2024,
+    })
+    expect(await repo.listSpecialties()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'Бизнес-информатика' })]),
+    )
 
     expect(await repo.listJoinableGroups(DEMO_USER_ID)).not.toContainEqual(expect.objectContaining({ id: group.id }))
     expect((await repo.listJoinableGroups(studentId)).some((item) => item.id === group.id)).toBe(true)
@@ -50,12 +61,18 @@ describe('demo repository', () => {
 
     const updated = await repo.updateGroup(DEMO_USER_ID, group.id, {
       name: 'Демо: обновлено',
-      academicYear: '2025/2026',
+      specialtyId: group.specialtyId,
+      admissionYear: 2023,
     })
-    expect(updated).toMatchObject({ name: 'Демо: обновлено', academicYear: '2025/2026' })
+    expect(updated).toMatchObject({
+      name: 'Демо: обновлено',
+      specialtyName: 'Бизнес-информатика',
+      admissionYear: 2023,
+    })
     await expect(repo.updateGroup(studentId, group.id, {
       name: 'Запрещено',
-      academicYear: '2025/2026',
+      specialtyId: group.specialtyId,
+      admissionYear: 2023,
     })).rejects.toThrow()
   })
 })

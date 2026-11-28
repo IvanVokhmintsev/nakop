@@ -94,7 +94,8 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
           <header className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{data.group.name}</h1>
             <p className="text-sm text-slate-600 sm:text-base">
-              {data.group.academicYear} · план только для этой группы (ограничение MVP)
+              {data.group.specialtyName} · поступление {data.group.admissionYear} · план только для
+              этой группы (ограничение MVP)
             </p>
           </header>
 

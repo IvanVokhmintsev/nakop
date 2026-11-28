@@ -1,16 +1,31 @@
-import { requireAcademicYear } from '@/domain/academic-year'
-import type { Assessment, Course, GroupMember, Profile, StudyCapacity, StudyGroup, UserAssessmentState, UserCourseGoal } from '@/domain/types'
+import { requireAdmissionYear, requireSpecialtyName } from '@/domain/admission-year'
+import type {
+  Assessment,
+  Course,
+  GroupMember,
+  Profile,
+  ProgramCohort,
+  Specialty,
+  StudyCapacity,
+  StudyGroup,
+  UserAssessmentState,
+  UserCourseGoal,
+} from '@/domain/types'
 import { assessmentStatusSchema, availableMinutesSchema, httpUrlSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
-import type { AdssRepository } from './repositories'
+import type { AdssRepository, CreateGroupInput } from './repositories'
 import { validateMinutes } from './repository-validation'
 
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001'
+const specialtyId = '00000000-0000-4000-8000-000000000010'
+const cohortId = '00000000-0000-4000-8000-000000000011'
 const groupId = '00000000-0000-4000-8000-000000000002'
 const courseId = '00000000-0000-4000-8000-000000000003'
-const storageKey = 'adss-demo-v2'
+const storageKey = 'adss-demo-v3'
 
 interface DemoData {
   profiles: Record<string, Profile>
+  specialties: Specialty[]
+  cohorts: ProgramCohort[]
   groups: StudyGroup[]
   members: GroupMember[]
   courses: Course[]
@@ -28,7 +43,18 @@ function initialData(): DemoData {
     profiles: {
       [DEMO_USER_ID]: { id: DEMO_USER_ID, displayName: 'Демо-студент', createdAt },
     },
-    groups: [{ id: groupId, name: 'Демо ВШБ', academicYear: '2026/2027', ownerId: DEMO_USER_ID, createdAt }],
+    specialties: [{ id: specialtyId, name: 'Менеджмент (демо)', code: 'DEMO-MGT' }],
+    cohorts: [{ id: cohortId, specialtyId, admissionYear: 2024 }],
+    groups: [{
+      id: groupId,
+      name: 'Демо ВШБ',
+      cohortId,
+      specialtyId,
+      specialtyName: 'Менеджмент (демо)',
+      admissionYear: 2024,
+      ownerId: DEMO_USER_ID,
+      createdAt,
+    }],
     members: [{ groupId, userId: DEMO_USER_ID, role: 'owner', joinedAt: createdAt }],
     courses: [{
       id: courseId, groupId, title: 'Демо: анализ данных', courseKey: 'demo-data-analysis',
@@ -79,7 +105,7 @@ function validDate(value: string) {
   }
 }
 
-function audit(userId: string) {
+function audit(userId = DEMO_USER_ID) {
   return { updatedBy: userId, updatedAt: new Date().toISOString() }
 }
 
@@ -128,6 +154,44 @@ function requireEditor(data: DemoData, groupIdValue: string, userId: string) {
   return membership
 }
 
+function resolveCohort(data: DemoData, input: CreateGroupInput): { specialty: Specialty; cohort: ProgramCohort } {
+  const admissionYear = requireAdmissionYear(input.admissionYear)
+  let specialty: Specialty | undefined
+  if (input.specialtyId) {
+    specialty = data.specialties.find((item) => item.id === input.specialtyId)
+    if (!specialty) throw new Error('Специальность не найдена')
+  } else {
+    const name = requireSpecialtyName(input.specialtyName ?? '')
+    specialty = data.specialties.find((item) => item.name === name)
+    if (!specialty) {
+      specialty = { id: crypto.randomUUID(), name, code: null }
+      data.specialties.push(specialty)
+    }
+  }
+  let cohort = data.cohorts.find(
+    (item) => item.specialtyId === specialty!.id && item.admissionYear === admissionYear,
+  )
+  if (!cohort) {
+    cohort = { id: crypto.randomUUID(), specialtyId: specialty.id, admissionYear }
+    data.cohorts.push(cohort)
+  }
+  return { specialty, cohort }
+}
+
+function toGroup(
+  base: Omit<StudyGroup, 'specialtyId' | 'specialtyName' | 'admissionYear'>,
+  specialty: Specialty,
+  cohort: ProgramCohort,
+): StudyGroup {
+  return {
+    ...base,
+    cohortId: cohort.id,
+    specialtyId: specialty.id,
+    specialtyName: specialty.name,
+    admissionYear: cohort.admissionYear,
+  }
+}
+
 export function createDemoRepository(storage: Storage = localStorage): AdssRepository {
   const seed = initialData()
   function read(): DemoData {
@@ -155,6 +219,9 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         return current
       })
     },
+    async listSpecialties() {
+      return [...read().specialties].sort((a, b) => a.name.localeCompare(b.name, 'ru') || a.id.localeCompare(b.id))
+    },
     async listMyGroups(userId) {
       requireUserId(userId)
       const data = read()
@@ -172,10 +239,16 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     async createGroup(userId, input) {
       requireUserId(userId)
       const name = requiredText(input.name, 120)
-      const academicYear = requireAcademicYear(input.academicYear)
-      const group = { id: crypto.randomUUID(), name, academicYear, ownerId: userId, createdAt: new Date().toISOString() }
       return change((data) => {
         ensureProfile(data, userId)
+        const { specialty, cohort } = resolveCohort(data, input)
+        const group = toGroup({
+          id: crypto.randomUUID(),
+          name,
+          cohortId: cohort.id,
+          ownerId: userId,
+          createdAt: new Date().toISOString(),
+        }, specialty, cohort)
         data.groups.push(group)
         data.members.push({ groupId: group.id, userId, role: 'owner', joinedAt: group.createdAt })
         return { group }
@@ -202,13 +275,18 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     async updateGroup(userId, targetGroupId, input) {
       requireUserId(userId)
       const name = requiredText(input.name, 120)
-      const academicYear = requireAcademicYear(input.academicYear)
       return change((data) => {
         requireEditor(data, targetGroupId, userId)
-        const group = requireRecord(data.groups.find((item) => item.id === targetGroupId))
-        group.name = name
-        group.academicYear = academicYear
-        return group
+        const current = requireRecord(data.groups.find((item) => item.id === targetGroupId))
+        const { specialty, cohort } = resolveCohort(data, input)
+        const group = toGroup({
+          id: current.id,
+          name,
+          cohortId: cohort.id,
+          ownerId: current.ownerId,
+          createdAt: current.createdAt,
+        }, specialty, cohort)
+        return replace(data.groups, group, (row) => row.id === targetGroupId)
       })
     },
     async getMembership(targetGroupId, userId) {
