@@ -1,0 +1,109 @@
+/**
+ * Shared data-layer contract for parallel team work.
+ * Implement via supabase-repository.ts or demo-repository.ts.
+ * Do not change without a dedicated PR reviewed by affected roles.
+ */
+import type {
+  Assessment,
+  Course,
+  GroupMember,
+  GroupRole,
+  Profile,
+  StudyCapacity,
+  StudyGroup,
+  UserAssessmentState,
+  UserCourseGoal,
+} from '@/domain/types'
+
+export interface CreateGroupInput {
+  name: string
+  academicYear: string
+}
+
+export interface CreateGroupResult {
+  group: StudyGroup
+  inviteToken: string
+}
+
+export interface JoinGroupResult {
+  group: StudyGroup
+  membership: GroupMember
+}
+
+export interface UpsertCourseInput {
+  groupId: string
+  title: string
+  courseKey?: string | null
+  term: string
+  teacherName?: string | null
+  passingScore: number
+  gradingSupported: boolean
+  gradingNote?: string | null
+  sourceNote?: string | null
+  sourceUrl?: string | null
+}
+
+export interface UpsertAssessmentInput {
+  courseId: string
+  title: string
+  weightBps: number
+  dueDate?: string | null
+  isRequired: boolean
+  blockingMinScore?: number | null
+  defaultEffortMinutes?: number | null
+  sourceNote?: string | null
+  sourceUrl?: string | null
+}
+
+export interface AdssRepository {
+  getProfile(userId: string): Promise<Profile | null>
+  upsertProfile(profile: Pick<Profile, 'id' | 'displayName'>): Promise<Profile>
+
+  listMyGroups(userId: string): Promise<StudyGroup[]>
+  createGroup(userId: string, input: CreateGroupInput): Promise<CreateGroupResult>
+  joinGroup(userId: string, inviteToken: string): Promise<JoinGroupResult>
+  rotateInvite(ownerId: string, groupId: string): Promise<{ inviteToken: string }>
+  getMembership(groupId: string, userId: string): Promise<GroupMember | null>
+  listMembers(groupId: string): Promise<GroupMember[]>
+
+  listCourses(groupId: string): Promise<Course[]>
+  createCourse(editorId: string, input: UpsertCourseInput): Promise<Course>
+  updateCourse(
+    editorId: string,
+    courseId: string,
+    patch: Partial<UpsertCourseInput>,
+  ): Promise<Course>
+
+  listAssessments(courseId: string): Promise<Assessment[]>
+  createAssessment(editorId: string, input: UpsertAssessmentInput): Promise<Assessment>
+  updateAssessment(
+    editorId: string,
+    assessmentId: string,
+    patch: Partial<UpsertAssessmentInput>,
+  ): Promise<Assessment>
+
+  getGoal(userId: string, courseId: string): Promise<UserCourseGoal | null>
+  upsertGoal(userId: string, courseId: string, targetScore: number): Promise<UserCourseGoal>
+
+  listAssessmentStates(
+    userId: string,
+    assessmentIds: string[],
+  ): Promise<UserAssessmentState[]>
+  upsertAssessmentState(
+    userId: string,
+    state: Omit<UserAssessmentState, 'userId' | 'updatedAt'> & { updatedAt?: string },
+  ): Promise<UserAssessmentState>
+
+  listCapacity(userId: string, fromDate: string, toDate: string): Promise<StudyCapacity[]>
+  upsertCapacity(
+    userId: string,
+    date: string,
+    availableMinutes: number,
+  ): Promise<StudyCapacity>
+}
+
+export type EditorRole = Extract<GroupRole, 'owner' | 'editor'>
+
+export function canEditGroupStructure(role: GroupRole | null | undefined): boolean {
+  return role === 'owner' || role === 'editor'
+}

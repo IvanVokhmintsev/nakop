@@ -1,0 +1,20 @@
+---
+description: Supabase RLS and personal data isolation
+globs:
+  - "supabase/**"
+  - "src/data/**"
+  - "src/lib/supabase*"
+alwaysApply: true
+---
+
+# Database security
+
+- Enable RLS on every user table before wiring UI.
+- Deny by default; separate SELECT/INSERT/UPDATE/DELETE policies.
+- Authorize with `auth.uid()`, never trust client-supplied user ids for access.
+- Grades, goals, capacity: owner-only. Group owner/editor cannot read others' grades.
+- Group create/join via transactional RPCs; store invite token hashes only.
+- SECURITY DEFINER: fixed `search_path`, check auth inside, revoke public execute.
+- Never commit `service_role` keys. Client may only use publishable/anon key.
+- Migrations are additive; do not rewrite already-shipped migration files.
+- Seed data must be synthetic and labeled as demo.

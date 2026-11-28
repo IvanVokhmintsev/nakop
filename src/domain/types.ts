@@ -1,0 +1,202 @@
+/** Domain types for ADSS. Identifiers stay English; UI copy is Russian. */
+
+export type GroupRole = 'owner' | 'editor' | 'student'
+
+export type AssessmentStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'submitted'
+  | 'graded'
+  | 'missed'
+
+export type PassStatus =
+  | 'confirmed_failure'
+  | 'at_risk'
+  | 'pass_secured'
+  | 'uncertain'
+  | 'unknown'
+
+export type TargetStatus =
+  | 'reached_by_known'
+  | 'feasible'
+  | 'impossible'
+  | 'unknown'
+
+export type PriorityMode = 'avoid_fail' | 'reach_targets'
+
+export interface Profile {
+  id: string
+  displayName: string
+  createdAt: string
+}
+
+export interface StudyGroup {
+  id: string
+  name: string
+  academicYear: string
+  ownerId: string
+  createdAt: string
+}
+
+export interface GroupMember {
+  groupId: string
+  userId: string
+  role: GroupRole
+  joinedAt: string
+}
+
+export interface Course {
+  id: string
+  groupId: string
+  title: string
+  courseKey: string | null
+  term: string
+  teacherName: string | null
+  passingScore: number
+  gradingSupported: boolean
+  gradingNote: string | null
+  sourceNote: string | null
+  sourceUrl: string | null
+  updatedBy: string | null
+  updatedAt: string
+}
+
+/** weightBps: 1000 = 10%. Sum must be 10000 for supported grading. */
+export interface Assessment {
+  id: string
+  courseId: string
+  title: string
+  weightBps: number
+  dueDate: string | null
+  isRequired: boolean
+  blockingMinScore: number | null
+  defaultEffortMinutes: number | null
+  sourceNote: string | null
+  sourceUrl: string | null
+  updatedBy: string | null
+  updatedAt: string
+}
+
+export interface UserCourseGoal {
+  userId: string
+  courseId: string
+  targetScore: number
+}
+
+export interface UserAssessmentState {
+  userId: string
+  assessmentId: string
+  status: AssessmentStatus
+  actualScore: number | null
+  expectedScore: number | null
+  effortMinutesOverride: number | null
+  remainingMinutes: number | null
+  updatedAt: string
+}
+
+export interface StudyCapacity {
+  userId: string
+  date: string
+  availableMinutes: number
+}
+
+export interface CourseReview {
+  id: string
+  authorId: string
+  courseId: string
+  assessmentId: string | null
+  effortMinutes: number | null
+  difficulty: number | null
+  comment: string | null
+  createdAt: string
+}
+
+export interface AssessmentInput {
+  id: string
+  title: string
+  weightBps: number
+  isRequired: boolean
+  blockingMinScore: number | null
+  status: AssessmentStatus
+  /** Confirmed score for graded/missed. Null is not zero. */
+  actualScore: number | null
+  expectedScore: number | null
+}
+
+export interface GradeSummary {
+  valid: boolean
+  warnings: string[]
+  knownContribution: number | null
+  minPossible: number | null
+  maxPossible: number | null
+  remainingWeight: number | null
+  requiredAverageForTarget: number | null
+  scenarioGrade: number | null
+  scenarioComplete: boolean
+  passStatus: PassStatus
+  targetStatus: TargetStatus
+  blockingIssues: string[]
+  requiredScoreByAssessment: Record<string, number | null>
+}
+
+export interface PlannerTask {
+  id: string
+  courseId: string
+  courseTitle: string
+  title: string
+  dueDate: string | null
+  remainingMinutes: number | null
+  weightBps: number
+  expectedScore: number | null
+  isRequired: boolean
+  blockingMinScore: number | null
+  status: AssessmentStatus
+  gradingSupported: boolean
+  passingScore: number
+  targetScore: number | null
+  maxPossible: number | null
+  maxGain: number
+  potentialGain: number | null
+  effortSource: 'personal_remaining' | 'personal_override' | 'editor' | 'unknown'
+}
+
+export interface RankedTask {
+  task: PlannerTask
+  level: 1 | 2 | 3
+  slackMinutes: number | null
+  gainPerHour: number | null
+  maxGainPerHour: number | null
+  reasons: string[]
+}
+
+export interface DayAllocation {
+  date: string
+  items: Array<{
+    taskId: string
+    title: string
+    courseTitle: string
+    minutes: number
+  }>
+  usedMinutes: number
+  availableMinutes: number | null
+}
+
+export interface PlanConflict {
+  taskId: string
+  title: string
+  deficitMinutes: number
+  message: string
+}
+
+export interface StudyPlan {
+  ranked: RankedTask[]
+  accepted: RankedTask[]
+  conflicts: PlanConflict[]
+  needsClarification: RankedTask[]
+  overdue: RankedTask[]
+  backlog: RankedTask[]
+  schedule: DayAllocation[]
+  todayRecommendation: RankedTask | null
+  incompleteCapacity: boolean
+  explanations: string[]
+}

@@ -1,0 +1,17 @@
+---
+description: UI design standards for ADSS
+globs:
+  - "src/**/*.{tsx,css}"
+alwaysApply: false
+---
+
+# UI design
+
+- Light minimal interface inspired by Linear/Notion analytics — not a marketing landing.
+- Russian UI; functional accent colors for risk, urgency, progress.
+- Desktop-first with usable mobile layout; no accidental horizontal page scroll at 375px.
+- Dashboard lead block: «Что делать сегодня» with explanations.
+- Shared vs personal data must be visually distinct.
+- Loading / empty / error states required; do not invent metrics when data is missing.
+- Avoid decorative card grids, hero gradients, and emoji clutter.
+- Tables for assessments; keep charts secondary (Recharts only when they aid decisions).

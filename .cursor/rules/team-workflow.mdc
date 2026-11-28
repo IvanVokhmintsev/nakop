@@ -1,0 +1,16 @@
+---
+description: Group development workflow for the ADSS sprint team
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# Team workflow
+
+- Read `AGENTS.md` and `CONTRIBUTING.md` before large changes.
+- Stabilize domain types + repository interfaces before parallel feature work.
+- One concern per PR; document SPEC deviations in `docs/DEVIATIONS.md`.
+- Run `npm run typecheck`, `npm run test`, `npm run build` before requesting review.
+- Do not rewrite unrelated modules "while here".
+- Coordinate migration ownership; avoid two authors editing the same migration file.
+- Prefer extending tests over deleting failing cases.

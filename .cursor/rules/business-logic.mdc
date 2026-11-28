@@ -1,0 +1,19 @@
+---
+description: Grade and priority business rules — do not invent formulas
+globs:
+  - "src/domain/**"
+alwaysApply: true
+---
+
+# Business logic
+
+- Missing / unevaluated assessment ≠ 0.
+- `missed` contributes 0 only after student confirmation.
+- `submitted` without score is unknown, not graded.
+- Blocking min score is separate from `is_required`.
+- Unsupported grading → no trustworthy totals or academic risk numbers.
+- Weight sum must be exactly 10000 bps for valid grade/priority academic scoring.
+- Priority: deadlines constrain feasibility; weight/goal/risk drive academic importance. Do not collapse into a magic score.
+- Feasibility uses the SPEC §8.3 cumulative deadline check + EDF schedule.
+- All engine functions accept `today` (and capacity) as parameters for deterministic tests.
+- Cover P0 cases from SPEC §11 with Vitest; do not disable failing tests.

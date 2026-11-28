@@ -1,0 +1,51 @@
+# Совместная разработка ADSS
+
+## Роли на спринте
+
+| Роль | Зона | Не трогать без согласования |
+|---|---|---|
+| A — Data/Access | `supabase/`, RLS, auth RPC, deploy | UI-фичи |
+| B — Groups/Courses | `features/groups`, `features/courses` | domain engines |
+| C — Grades | `domain/grade-engine*`, `features/grades` | planner algorithm |
+| D — Planner | `domain/priority-engine*`, `domain/scheduling*`, `features/planner` | grade formulas |
+| E — UX/Dashboard | `pages/`, `components/`, empty/error states | SQL/RLS |
+
+Контракты (`src/domain/types.ts`, `src/data/repositories.ts`) меняются только отдельным PR с ревью всех затронутых ролей.
+
+## Ветки и PR
+
+1. Обновить `main`: `git pull origin main`
+2. Ветка: `feat/<area>-short-name` или облачный шаблон `cursor/<name>-0cf0`
+3. Один логический результат на PR; не смешивать schema + UI polish
+4. Описание PR: что сделано, как проверить, отклонения от SPEC
+5. Чеклист в шаблоне PR обязателен
+
+## Локальный цикл
+
+```bash
+cp .env.example .env.local   # или demo-режим без ключей
+npm install
+npm run dev
+npm run typecheck
+npm run test
+```
+
+Без Supabase ключей работает **явный demo-адаптер** (single-user). Не выдавать его за многопользовательский продукт.
+
+## Code style
+
+- TypeScript `strict`, без `any` в domain/data
+- Бизнес-логика только в `src/domain/`
+- UI не дублирует формулы — вызывает engines
+- Компоненты на русском копирайте; ключи/типы на английском
+- Новые зависимости — только с записью в PR «зачем»
+
+## Тесты
+
+P0-сценарии из SPEC §11 обязательны для merge в domain. UI-изменения не должны ломать существующие unit-тесты engines.
+
+## Конфликты и интеграция
+
+- При конфликте в `types.ts` / migrations — стоп, созвон/чат с владельцем интеграции
+- Миграции только аддитивные в одном направлении; не переписывать уже применённые файлы
+- Seed — только синтетика в `supabase/seed.sql`

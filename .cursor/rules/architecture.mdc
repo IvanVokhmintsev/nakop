@@ -1,0 +1,24 @@
+---
+description: Architecture constraints for ADSS team development
+globs:
+  - "src/**"
+  - "supabase/**"
+alwaysApply: true
+---
+
+# Architecture
+
+- Keep the stack: React + Vite + TypeScript strict + Supabase + TanStack Query + React Router.
+- Do not add Redux, NestJS, Prisma, Python backends, microservices, queues, or vector DBs.
+- Separate layers: `domain` (pure logic) → `data` (repositories) → `features`/`pages` (UI).
+- Grade Engine and Priority Engine must stay free of React, Supabase, and network I/O.
+- Prefer one vertical slice over premature abstractions.
+- Shared contracts live in `src/domain/types.ts` and `src/data/repositories.ts`; change them in dedicated PRs.
+- Feature folders own their UI; do not reach into another feature's internals.
+- If Supabase is unavailable, use the explicit local demo adapter — never claim multi-user works.
+---
+
+# Naming
+
+- Code identifiers: English. User-facing strings: Russian.
+- Weights are `weightBps` (1000 = 10%). Never silently renormalize.

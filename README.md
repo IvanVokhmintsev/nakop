@@ -1,0 +1,90 @@
+# ADSS — Academic Decision Support System
+
+Система поддержки академических решений для студентов: связывает **правила оценивания**, **дедлайны**, **текущие оценки**, **цели** и **доступное время**, чтобы выбрать приоритеты и выполнимый план.
+
+Это не таск-менеджер и не «ещё один калькулятор оценок».
+
+Полное ТЗ: [`SPEC.md`](./SPEC.md) (копия в [`docs/SPEC.md`](./docs/SPEC.md)).
+
+## Для команды — с чего начать
+
+1. Прочитать [`AGENTS.md`](./AGENTS.md) и [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+2. Согласовать контракты перед параллельной работой:
+   - `src/domain/types.ts`
+   - `src/data/repositories.ts` (интерфейс репозитория)
+   - `supabase/migrations/*`
+3. Взять зону ответственности (см. CONTRIBUTING) и открыть PR от ветки `feat/<area>-…` или `cursor/<name>-0cf0`.
+4. Любые отклонения от SPEC — в [`docs/DEVIATIONS.md`](./docs/DEVIATIONS.md).
+
+### Роли спринта
+
+| Роль | Зона |
+|---|---|
+| A | Supabase / RLS / Auth / deploy |
+| B | Groups / Courses |
+| C | Grade Engine / личные оценки |
+| D | Priority Engine / Planner |
+| E | Dashboard / UX / гипотеза |
+
+## Стек
+
+React + Vite + TypeScript (strict) · Tailwind CSS v4 · React Router · TanStack Query · React Hook Form + Zod · date-fns · Recharts · Supabase · Vitest · Playwright · Vercel
+
+## Быстрый старт
+
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+### Переменные окружения
+
+| Переменная | Назначение |
+|---|---|
+| `VITE_SUPABASE_URL` | URL проекта Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | anon / publishable key (не service_role) |
+| `VITE_FORCE_DEMO` | `true` — принудительный local demo adapter |
+
+Если ключи Supabase не заданы, приложение запускается в **явном single-user demo режиме**. Это не многопользовательский продукт.
+
+### Команды
+
+```bash
+npm run typecheck
+npm run test
+npm run build
+npm run dev
+```
+
+### Supabase
+
+1. Создать проект, включить Email Auth.
+2. Применить SQL из `supabase/migrations/` по порядку.
+3. При необходимости загрузить `supabase/seed.sql` (синтетика «Демо ВШБ»).
+4. Прописать URL и publishable key в `.env.local`.
+
+## Структура
+
+```text
+src/
+  domain/          # Grade Engine, Priority Engine — чистые функции + тесты
+  data/            # typed repositories (Supabase / demo)
+  features/        # auth, groups, courses, grades, planner, reviews
+  pages/ components/ app/ lib/
+supabase/migrations/ seed.sql
+.cursor/rules/     # правила для Cursor-агентов команды
+docs/              # SPEC, отклонения
+```
+
+## Инварианты (кратко)
+
+- Пустая оценка ≠ 0.
+- Неподдерживаемая формула → без «фейкового» итога.
+- Веса не нормализуются молча (нужно ровно 10000 bps).
+- Личные оценки/цели/время — только владельцу (RLS).
+- `service_role` никогда не в клиенте.
+
+## Статус реализации
+
+См. PR и `docs/DEVIATIONS.md`. Core flow: группа → курсы → оценки → план → dashboard.
