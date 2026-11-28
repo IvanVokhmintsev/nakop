@@ -1,22 +1,35 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppProviders } from '@/app/providers'
+import { GroupLayout } from '@/app/GroupLayout'
 import { AuthGate } from '@/features/auth'
 import { GroupsHome, GroupWorkspace } from '@/features/groups'
+import { CourseDetailPage } from '@/pages/CourseDetailPage'
+import { DashboardPage } from '@/pages/DashboardPage'
+import { PlannerPage } from '@/pages/PlannerPage'
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <BrowserRouter>
-        <AuthGate>
-          {(identity) => (
-            <Routes>
-              <Route path="/" element={<Navigate to="/groups" replace />} />
-              <Route path="/groups" element={<GroupsHome identity={identity} />} />
-              <Route path="/g/:groupId" element={<GroupWorkspace identity={identity} />} />
-              <Route path="*" element={<Navigate to="/groups" replace />} />
-            </Routes>
-          )}
-        </AuthGate>
-      </BrowserRouter>
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900">
+      <AppProviders>
+        <BrowserRouter>
+          <AuthGate>
+            {(identity) => (
+              <Routes>
+                <Route path="/" element={<Navigate to="/groups" replace />} />
+                <Route path="/login" element={<Navigate to="/groups" replace />} />
+                <Route path="/groups" element={<GroupsHome identity={identity} />} />
+                <Route path="/g/:groupId" element={<GroupLayout identity={identity} />}>
+                  <Route index element={<DashboardPage identity={identity} />} />
+                  <Route path="courses" element={<GroupWorkspace identity={identity} />} />
+                  <Route path="courses/:courseId" element={<CourseDetailPage identity={identity} />} />
+                  <Route path="planner" element={<PlannerPage identity={identity} />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/groups" replace />} />
+              </Routes>
+            )}
+          </AuthGate>
+        </BrowserRouter>
+      </AppProviders>
     </div>
   )
 }

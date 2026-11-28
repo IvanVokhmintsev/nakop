@@ -8,11 +8,12 @@
 
 ## Делать
 
-- [ ] React Router: `/login`, `/groups`, `/g/:groupId`, courses, course detail, planner
-- [ ] Dashboard: блок «Что делать сегодня» + риски + конфликты + empty states
-- [ ] Layout, боковая навигация, русские loading/error
-- [ ] Адаптив 375px без горизонтального скролла страницы
-- [ ] Собирать готовые feature-экспорты; не копировать бизнес-логику в pages
+- [x] React Router: `/login`, `/groups`, `/g/:groupId`, courses, course detail, planner
+- [x] Dashboard: блок «Что делать сегодня» + риски + конфликты + empty states
+- [x] Layout, боковая навигация, русские loading/error
+- [x] Адаптив 375px без горизонтального скролла страницы
+- [x] Собирать готовые feature-экспорты; не копировать бизнес-логику в pages
+  (Planner UI — честный empty до merge D; план «сегодня» через domain engines + repository)
 
 ## Не трогать
 

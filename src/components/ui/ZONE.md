@@ -1,4 +1,4 @@
 # Зона E — shared UI
 
-Простые Tailwind/shadcn-подобные примитивы (Button, Input, Table, Dialog).
+Простые Tailwind-примитивы (`Button`, `Input`) + `StatusBlock`.
 Русский copy снаружи; без бизнес-формул внутри.
