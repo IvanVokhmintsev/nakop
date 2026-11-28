@@ -6,6 +6,7 @@ import { currentAcademicYear } from '@/domain/academic-year'
 import { admissionYearOptions } from '@/domain/admission-year'
 import type { Course, GroupMember, Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
+import { formatModulesLabel } from '@/domain/hse-modules'
 import { CourseStructure, HseCourseImport } from '@/features/courses'
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
@@ -250,6 +251,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
                 {courses.map((course) => (
                   <option key={course.id} value={course.id}>
                     {course.title}
+                    {course.modules.length > 0 ? ` · ${formatModulesLabel(course.modules)}` : ''}
                   </option>
                 ))}
               </select>
