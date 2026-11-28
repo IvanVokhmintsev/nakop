@@ -1,6 +1,6 @@
 # Зона F — QA / Integration
 
-**PR:** role-f · ветка `cursor/role-f-qa-898d`
+**PR:** #12 · ветка `cursor/role-f-qa-898d`
 
 ## Взять в работу
 

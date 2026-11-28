@@ -15,7 +15,7 @@
 | 1 — интегратор | contracts, миграции, ревью, merge queue | отдельный contract-PR при необходимости |
 | 2 | **D** Planner | PR #5 (в работе @voaad) |
 | 3 | **E** Dashboard | PR #6 (в работе) |
-| + любой свободный | **F** QA / Integration | PR role-f · `cursor/role-f-qa-898d` |
+| + любой свободный | **F** QA / Integration | PR #12 · `cursor/role-f-qa-898d` |
 
 Auto-merge: владелец один раз `./scripts/enable-agent-automation.sh`; дальше ready PR на `cursor/*` + зелёный CI → workflow `Queue auto-merge` (`docs/GITHUB_AUTO_MERGE.md`).
 
@@ -26,7 +26,7 @@ Auto-merge: владелец один раз `./scripts/enable-agent-automation.
 | C — Grades | #4 (merged) | `cursor/role-c-grades-0cf0` | `src/domain/grade-engine*`, `src/features/grades` |
 | D — Planner | #5 | `cursor/role-d-planner-0cf0` | `src/domain/priority-engine*`, `scheduling*`, `src/features/planner` |
 | E — Dashboard/UX | #6 | `cursor/role-e-dashboard-0cf0` | `src/pages`, `src/app`, `src/components` |
-| F — QA / Integration | (этот PR) | `cursor/role-f-qa-898d` | `e2e/`, demo script, README polish, RLS two-account check |
+| F — QA / Integration | #12 | `cursor/role-f-qa-898d` | `e2e/`, demo script, README polish, RLS two-account check |
 
 ## Промпт для Cursor Cloud Agent
 
