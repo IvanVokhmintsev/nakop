@@ -27,7 +27,7 @@ describe('Личные оценки', () => {
     expect(disclosure.open).toBe(false)
     fireEvent.click(task.closest('summary')!)
     expect(disclosure.open).toBe(true)
-    expect(within(disclosure).getByLabelText('Осталось минут')).toBeTruthy()
+    expect(within(disclosure).queryByLabelText('Осталось минут')).toBeNull()
     expect(screen.getByText('Экзамен', { selector: 'summary span' }).closest('details')!.open).toBe(false)
   })
 
@@ -64,18 +64,18 @@ describe('Личные оценки', () => {
     expect(screen.queryByText('7,3')).toBeNull()
   })
 
-  it('keeps a submitted score unknown, supports zero minutes, and requires an explicit action to record a miss', async () => {
+  it('keeps a submitted score unknown and requires an explicit action to record a miss', async () => {
     const view = await setup()
     fireEvent.click(await screen.findByText('Экзамен', { selector: 'summary span' }))
     const exam = within(await screen.findByRole('form', { name: 'Экзамен' }))
+    expect(exam.queryByLabelText('Осталось минут')).toBeNull()
     fireEvent.change(exam.getByLabelText('Статус'), { target: { value: 'submitted' } })
-    fireEvent.change(exam.getByLabelText('Осталось минут'), { target: { value: '0' } })
     fireEvent.click(exam.getByText('Сохранить работу'))
     await exam.findByText('Сохранено')
     const assessments = await view.repository.listAssessments(view.course.id)
     const ids = assessments.map(item => item.id)
     const saved = () => view.repository.listAssessmentStates(DEMO_USER_ID, ids)
-    expect((await saved())[0]).toMatchObject({ actualScore: null, remainingMinutes: 0 })
+    expect((await saved())[0]).toMatchObject({ actualScore: null, remainingMinutes: null })
     fireEvent.change(exam.getByLabelText('Статус'), { target: { value: 'missed' } })
     expect((await saved())[0]?.status).toBe('submitted')
     fireEvent.click(exam.getByText('Сохранить работу'))

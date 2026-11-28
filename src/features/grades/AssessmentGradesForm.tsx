@@ -24,7 +24,6 @@ export function AssessmentGradesForm({ assessment, state, repository, userId, re
   const [status, setStatus] = useState<AssessmentStatus>(state?.status ?? 'pending')
   const [actual, setActual] = useState(String(state?.actualScore ?? ''))
   const [expected, setExpected] = useState(String(state?.expectedScore ?? ''))
-  const [minutes, setMinutes] = useState(String(state?.remainingMinutes ?? ''))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -44,7 +43,7 @@ export function AssessmentGradesForm({ assessment, state, repository, userId, re
         assessmentId: assessment.id, status,
         actualScore: status === 'missed' ? 0 : status === 'graded' ? parseOptional(actual) : null,
         expectedScore: closed ? null : parseOptional(expected),
-        remainingMinutes: parseOptional(minutes),
+        remainingMinutes: latest?.remainingMinutes ?? null,
         effortMinutesOverride: latest?.effortMinutesOverride ?? null,
       })
       setActual(String(saved.actualScore ?? ''))
@@ -77,8 +76,6 @@ export function AssessmentGradesForm({ assessment, state, repository, userId, re
           step="any" required value={actual} onChange={event => setActual(event.target.value)} /></label>}
         {!closed && <label>Ожидаемый балл<input className={field} type="number" min="0" max="10"
           step="any" value={expected} onChange={event => setExpected(event.target.value)} /></label>}
-        <label>Осталось минут<input className={field} type="number" min="0" max="2147483647"
-          step="1" value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
         {status === 'missed' && <p>При сохранении пропуск будет учтён как 0 баллов.</p>}
         <button className="self-end justify-self-start rounded border border-slate-400 px-3 py-1.5" type="submit">
           Сохранить работу

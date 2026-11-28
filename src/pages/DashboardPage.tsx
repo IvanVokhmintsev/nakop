@@ -14,8 +14,6 @@ import {
   passStatusLabel,
   type DashboardData,
 } from './load-dashboard-data'
-import type { UpcomingDeadline } from './upcoming-deadlines'
-
 export function DashboardPage({ identity }: { identity: AuthIdentity }) {
   const { groupId = '' } = useParams()
   return <DashboardView key={groupId} identity={identity} groupId={groupId} />
@@ -120,39 +118,12 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             </div>
           </header>
 
-          <section
-            aria-labelledby="deadlines-heading"
-            className="mt-6 border-t border-slate-200 pt-6"
-          >
-            <h2 id="deadlines-heading" className="text-xl font-semibold tracking-tight">
-              Ближайшие дедлайны
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Сроки элементов контроля выбранной группы — ближайшие сверху. Без даты сюда не
-              попадают.
-            </p>
-            {data.upcomingDeadlines.length === 0 ? (
-              <EmptyBlock className="mt-4" title="Пока нет ближайших сроков">
-                {blockingSetupIncomplete ? (
-                  <p>Добавьте элементы контроля и даты сдачи в курсах группы.</p>
-                ) : (
-                  <p>У открытых заданий нет даты, либо всё уже закрыто.</p>
-                )}
-                <Link
-                  className="font-medium underline-offset-2 hover:underline"
-                  to={`/g/${groupId}/courses`}
-                >
-                  Перейти к курсам
-                </Link>
-              </EmptyBlock>
-            ) : (
-              <ul className="mt-4 divide-y divide-slate-200 border-y border-slate-200">
-                {data.upcomingDeadlines.map((item) => (
-                  <DeadlineRow key={item.assessmentId} item={item} groupId={groupId} />
-                ))}
-              </ul>
-            )}
-          </section>
+          <DeadlineBoard
+            groupId={groupId}
+            today={data.today}
+            nearest={data.deadlines.nearest}
+            following={data.deadlines.following}
+          />
 
           <section
             aria-labelledby="today-heading"
@@ -161,6 +132,9 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             <h2 id="today-heading" className="text-xl font-semibold tracking-tight">
               Что делать сегодня
             </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Рекомендация на сегодня учитывает срок, цель и доступное время. Без выдуманных метрик.
+            </p>
 
             <form
               className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
@@ -341,6 +315,102 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
   )
 }
 
+function DeadlineBoard({
+  groupId,
+  today,
+  nearest,
+  following,
+}: {
+  groupId: string
+  today: string
+  nearest: DashboardData['deadlines']['nearest']
+  following: DashboardData['deadlines']['following']
+}) {
+  return (
+    <section aria-labelledby="nearest-deadline-heading" className="mt-8">
+      <h2 id="nearest-deadline-heading" className="text-lg font-semibold">
+        Ближайший дедлайн
+      </h2>
+      {nearest ? (
+        <>
+          <p className="mt-3 text-4xl font-semibold tracking-tight text-slate-950 sm:text-6xl">
+            <time dateTime={nearest.dueDate}>{formatDeadlineDate(nearest.dueDate, today)}</time>
+          </p>
+          <p className="mt-3 text-xl font-medium">{nearest.title}</p>
+          <p className="text-slate-600">
+            <Link
+              className="underline-offset-2 hover:underline"
+              to={`/g/${groupId}/courses/${nearest.courseId}`}
+            >
+              {nearest.courseTitle}
+            </Link>
+          </p>
+          <p className="mt-1 text-sm text-slate-700">{deadlineOffsetLabel(today, nearest.dueDate)}</p>
+          {following.length > 0 ? (
+            <div className="mt-8">
+              <h3 className="text-base font-semibold">Следующие по дате</h3>
+              <ol className="mt-2 divide-y divide-slate-200 border-y border-slate-200">
+                {following.map((item) => (
+                  <li
+                    key={item.assessmentId}
+                    className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <Link
+                        className="font-medium underline-offset-2 hover:underline"
+                        to={`/g/${groupId}/courses/${item.courseId}`}
+                      >
+                        {item.title}
+                      </Link>
+                      <p className="text-sm text-slate-600">{item.courseTitle}</p>
+                    </div>
+                    <p className="shrink-0 text-sm text-slate-700">
+                      <time dateTime={item.dueDate}>{formatDeadlineDate(item.dueDate, today)}</time>
+                      {' · '}
+                      {deadlineOffsetLabel(today, item.dueDate)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <EmptyBlock className="mt-3" title="Ближайших дедлайнов нет">
+          У заданий нет сроков начиная с сегодняшнего дня. Срок можно указать в структуре курса.
+        </EmptyBlock>
+      )}
+    </section>
+  )
+}
+
+function formatDeadlineDate(dueDate: string, today: string): string {
+  const [year, month, day] = dueDate.split('-').map(Number)
+  return new Date(Date.UTC(year!, (month ?? 1) - 1, day ?? 1)).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: dueDate.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function deadlineOffsetLabel(today: string, dueDate: string): string {
+  const days = Math.round(
+    (Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  )
+  if (days <= 0) return 'сегодня'
+  if (days === 1) return 'завтра'
+  const mod10 = days % 10
+  const mod100 = days % 100
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? 'день'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'дня'
+        : 'дней'
+  return `через ${days} ${word}`
+}
+
 function ClarificationList({ title, items }: { title: string; items: RankedTask[] }) {
   return (
     <div className="mt-3">
@@ -354,59 +424,5 @@ function ClarificationList({ title, items }: { title: string; items: RankedTask[
         ))}
       </ul>
     </div>
-  )
-}
-
-const dateFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'Europe/Moscow',
-})
-
-function formatDueDate(dueDate: string) {
-  return dateFormat.format(new Date(`${dueDate}T12:00:00+03:00`))
-}
-
-function statusLabel(status: UpcomingDeadline['status']) {
-  switch (status) {
-    case 'pending':
-      return 'не начато'
-    case 'in_progress':
-      return 'в работе'
-    case 'submitted':
-      return 'сдано'
-    default:
-      return status
-  }
-}
-
-function DeadlineRow({ item, groupId }: { item: UpcomingDeadline; groupId: string }) {
-  return (
-    <li className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between">
-      <div className="min-w-0">
-        <Link
-          className="font-medium underline-offset-2 hover:underline"
-          to={`/g/${groupId}/courses/${item.courseId}`}
-        >
-          {item.title}
-        </Link>
-        <p className="text-sm text-slate-600">
-          {item.courseTitle}
-          {item.isRequired ? ' · обязательный' : ''}
-          {' · '}
-          {statusLabel(item.status)}
-        </p>
-      </div>
-      <p
-        className={
-          item.isOverdue
-            ? 'shrink-0 text-sm font-medium text-red-800'
-            : 'shrink-0 text-sm text-slate-700'
-        }
-      >
-        {item.isOverdue ? 'срок прошёл · ' : 'до '}
-        {formatDueDate(item.dueDate)}
-      </p>
-    </li>
   )
 }

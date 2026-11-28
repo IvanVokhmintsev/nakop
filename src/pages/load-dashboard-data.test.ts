@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BI4_GRADE_COURSE_KEY } from '@/data/bi4-demo-seed'
 import { createDemoRepository, DEMO_USER_ID } from '@/data/demo-repository'
-import { dashboardNextStep, loadDashboardData, passStatusLabel } from './load-dashboard-data'
+import { dashboardNextStep, loadDashboardData, passStatusLabel, selectUpcomingDeadlines } from './load-dashboard-data'
 
 describe('loadDashboardData', () => {
   it('returns setup steps and no invented plan metrics for fresh demo seed', async () => {
@@ -79,6 +79,40 @@ describe('loadDashboardData', () => {
     expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(true)
     expect(dashboardNextStep(data).href).toBe(`/g/${groupId}/courses/${course!.id}?work=${quiz!.id}`)
     expect(data.plan?.todayRecommendation?.task.title).toBe('Контрольная')
+  })
+
+  it('leads with the nearest deadline and lists the later ones by date', async () => {
+    const repo = createDemoRepository(createMemoryStorage())
+    const groups = await repo.listMyGroups(DEMO_USER_ID)
+    const data = await loadDashboardData(repo, DEMO_USER_ID, groups[0]!.id, '2026-11-28')
+
+    expect(data.deadlines.nearest).toMatchObject({
+      title: 'Контрольная',
+      courseTitle: 'Стратегический менеджмент',
+      dueDate: '2026-12-02',
+    })
+    expect(data.deadlines.following.map((item) => item.dueDate)).toEqual(
+      [...data.deadlines.following.map((item) => item.dueDate)].sort(),
+    )
+    expect(data.deadlines.following[0]).toMatchObject({
+      courseTitle: 'Правовая грамотность',
+      dueDate: '2026-12-04',
+    })
+    expect(data.deadlines.following.some((item) => item.dueDate < '2026-11-28')).toBe(false)
+  })
+})
+
+describe('selectUpcomingDeadlines', () => {
+  it('keeps the earliest open deadline first and drops dates before today', () => {
+    const result = selectUpcomingDeadlines([
+      { assessmentId: 'late', courseId: 'c', courseTitle: 'Философия', title: 'Зачёт', dueDate: '2026-12-11' },
+      { assessmentId: 'past', courseId: 'c', courseTitle: 'Философия', title: 'Старое', dueDate: '2026-10-01' },
+      { assessmentId: 'b', courseId: 'c', courseTitle: 'Право', title: 'Эссе', dueDate: '2026-12-04' },
+      { assessmentId: 'a', courseId: 'c', courseTitle: 'Право', title: 'Доклад', dueDate: '2026-12-04' },
+    ], '2026-11-28')
+
+    expect(result.nearest).toMatchObject({ assessmentId: 'a', title: 'Доклад' })
+    expect(result.following.map((item) => item.assessmentId)).toEqual(['b', 'late'])
   })
 })
 

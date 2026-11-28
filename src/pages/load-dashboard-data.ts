@@ -13,7 +13,7 @@ import type {
   StudyPlan,
   UserAssessmentState,
 } from '@/domain/types'
-import { selectUpcomingDeadlines, type UpcomingDeadline } from './upcoming-deadlines'
+import { selectUpcomingDeadlines as selectTaskDeadlines, type UpcomingDeadline } from './upcoming-deadlines'
 
 export type SetupStepId = 'courses' | 'assessments' | 'grades_or_goals' | 'capacity'
 
@@ -30,6 +30,14 @@ export interface CourseRisk {
   passStatus: PassStatus
 }
 
+export interface DashboardDeadline {
+  assessmentId: string
+  courseId: string
+  courseTitle: string
+  title: string
+  dueDate: string
+}
+
 export interface DashboardData {
   group: StudyGroup
   membership: GroupMember
@@ -37,10 +45,30 @@ export interface DashboardData {
   risks: CourseRisk[]
   upcomingDeadlines: UpcomingDeadline[]
   plan: StudyPlan | null
+  deadlines: {
+    nearest: DashboardDeadline | null
+    following: DashboardDeadline[]
+  }
   setupSteps: SetupStep[]
   incompleteDataWarnings: string[]
   today: string
   todayCapacityMinutes: number | null
+}
+
+export function selectUpcomingDeadlines(
+  items: DashboardDeadline[],
+  today: string,
+): DashboardData['deadlines'] {
+  const upcoming = items
+    .filter((item) => item.dueDate >= today)
+    .sort((a, b) =>
+      a.dueDate.localeCompare(b.dueDate)
+      || a.title.localeCompare(b.title, 'ru')
+      || a.assessmentId.localeCompare(b.assessmentId))
+  return {
+    nearest: upcoming[0] ?? null,
+    following: upcoming.slice(1),
+  }
 }
 
 function effort(
@@ -121,7 +149,7 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       potentialGain: summary.valid && expectedScore !== null ? weight * expectedScore : null,
     }
   })
-  return { assessments: items, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
+  return { course, assessments: items, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
 }
 
 export async function loadDashboardData(
@@ -205,8 +233,24 @@ export async function loadDashboardData(
     )
   }
 
+  const deadlines = selectUpcomingDeadlines(
+    bundles.flatMap((bundle) =>
+      bundle.assessments.flatMap((assessment) =>
+        assessment.dueDate === null
+          ? []
+          : [{
+              assessmentId: assessment.id,
+              courseId: bundle.course.id,
+              courseTitle: bundle.course.title,
+              title: assessment.title,
+              dueDate: assessment.dueDate,
+            }],
+      ),
+    ),
+    today,
+  )
   const tasks = bundles.flatMap((bundle) => bundle.tasks)
-  const upcomingDeadlines = selectUpcomingDeadlines(tasks, today)
+  const upcomingDeadlines = selectTaskDeadlines(tasks, today)
   const plan =
     courses.length === 0 || assessmentCount === 0
       ? null
@@ -223,6 +267,7 @@ export async function loadDashboardData(
     risks,
     upcomingDeadlines,
     plan,
+    deadlines,
     setupSteps,
     incompleteDataWarnings,
     today,
