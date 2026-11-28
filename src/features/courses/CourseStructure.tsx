@@ -83,7 +83,6 @@ function CourseStructureView({
     term: course.term,
     teacherName: course.teacherName ?? '',
     passingScore: String(course.passingScore),
-    gradingSupported: course.gradingSupported,
     gradingNote: course.gradingNote ?? '',
     sourceNote: course.sourceNote ?? '',
     sourceUrl: course.sourceUrl ?? '',
@@ -114,7 +113,7 @@ function CourseStructureView({
         term: courseForm.term.trim(),
         teacherName: courseForm.teacherName.trim() || null,
         passingScore: Number(courseForm.passingScore),
-        gradingSupported: courseForm.gradingSupported,
+        gradingSupported: true,
         gradingNote: courseForm.gradingNote.trim() || null,
         sourceNote: courseForm.sourceNote.trim() || null,
         sourceUrl: courseForm.sourceUrl.trim() || null,
@@ -180,11 +179,6 @@ function CourseStructureView({
             </>
           ) : null}
         </p>
-        {!course.gradingSupported && (
-          <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            Формула помечена как неподдерживаемая — итоговый балл и академический приоритет недоступны.
-          </p>
-        )}
       </header>
 
       {error && (
@@ -236,17 +230,6 @@ function CourseStructureView({
             onChange={(e) => setCourseForm((c) => ({ ...c, passingScore: e.target.value }))}
             required
           />
-        </label>
-        <label className={`${labelClass} md:col-span-2`}>
-          <span className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={courseForm.gradingSupported}
-              disabled={!canEdit || busy}
-              onChange={(e) => setCourseForm((c) => ({ ...c, gradingSupported: e.target.checked }))}
-            />
-            Линейная формула поддерживается
-          </span>
         </label>
         <label className={`${labelClass} md:col-span-2`}>
           Заметка о правилах

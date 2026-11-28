@@ -32,7 +32,6 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
   const [courseTitle, setCourseTitle] = useState('')
   const [courseTerm, setCourseTerm] = useState('')
   const [passingScore, setPassingScore] = useState('4')
-  const [gradingSupported, setGradingSupported] = useState(true)
 
   const canEdit = canEditGroupStructure(membership?.role)
   const selectedCourse = courses?.find((course) => course.id === selectedCourseId) ?? null
@@ -106,7 +105,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         title: courseTitle.trim(),
         term: courseTerm.trim(),
         passingScore: Number(passingScore),
-        gradingSupported,
+        gradingSupported: true,
       })
       setCourseTitle('')
       setSelectedCourseId(created.id)
@@ -258,15 +257,6 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
               required
               disabled={busy}
             />
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={gradingSupported}
-                disabled={busy}
-                onChange={(e) => setGradingSupported(e.target.checked)}
-              />
-              Линейная формула поддерживается
-            </label>
             <div className="md:col-span-2">
               <button className={buttonClass} disabled={busy}>
                 Создать курс
