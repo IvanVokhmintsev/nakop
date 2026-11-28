@@ -14,7 +14,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `npm run dev -- --host ${host} --port ${port} --strictPort`,
+    command: `npm run dev -- --host ${host} --port ${port} --strictPort --bypass-lock`,
     env: { VITE_FORCE_DEMO: 'true' },
     url: baseURL,
   },
