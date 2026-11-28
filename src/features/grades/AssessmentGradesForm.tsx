@@ -66,7 +66,6 @@ export function AssessmentGradesForm({
   const [expected, setExpected] = useState(() =>
     String((draft?.expectedScore ?? state?.expectedScore) ?? ''),
   )
-  const [minutes, setMinutes] = useState(String(state?.remainingMinutes ?? ''))
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -88,13 +87,13 @@ export function AssessmentGradesForm({
       if ((latest?.updatedAt ?? null) !== (state?.updatedAt ?? null)) {
         throw new Error('Данные обновились в другой вкладке. Обновите страницу перед сохранением.')
       }
-      const draft = draftFromFields(assessment.id, status, actual, expected)
+      const next = draftFromFields(assessment.id, status, actual, expected)
       const saved = await repository.upsertAssessmentState(userId, {
         assessmentId: assessment.id,
-        status: draft.status,
-        actualScore: draft.actualScore,
-        expectedScore: draft.expectedScore,
-        remainingMinutes: parseOptional(minutes),
+        status: next.status,
+        actualScore: next.actualScore,
+        expectedScore: next.expectedScore,
+        remainingMinutes: latest?.remainingMinutes ?? null,
         effortMinutesOverride: latest?.effortMinutesOverride ?? null,
       })
       setActual(String(saved.actualScore ?? ''))
@@ -167,18 +166,6 @@ export function AssessmentGradesForm({
             />
           </label>
         ) : null}
-        <label>
-          Осталось минут
-          <input
-            className={field}
-            type="number"
-            min="0"
-            max="2147483647"
-            step="1"
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-          />
-        </label>
         {status === 'missed' ? <p>При сохранении пропуск будет учтён как 0 баллов.</p> : null}
         <button
           className="self-end justify-self-start rounded border border-slate-400 px-3 py-1.5"

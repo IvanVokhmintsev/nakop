@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { BI4_GRADE_COURSE_KEY } from '@/data/bi4-demo-seed'
 import { createDemoRepository, DEMO_USER_ID } from '@/data/demo-repository'
-import { dashboardNextStep, loadDashboardData, passStatusLabel } from './load-dashboard-data'
+import { dashboardNextStep, loadDashboardData, passStatusLabel, selectUpcomingDeadlines } from './load-dashboard-data'
 
 describe('loadDashboardData', () => {
   it('returns setup steps and no invented plan metrics for fresh demo seed', async () => {
@@ -11,23 +12,28 @@ describe('loadDashboardData', () => {
 
     const data = await loadDashboardData(repo, DEMO_USER_ID, groupId, '2026-11-28')
 
-    expect(data.group.name).toContain('Демо')
+    expect(data.group).toMatchObject({
+      name: 'Бизнес-информатика, 4 курс',
+      admissionYear: 2023,
+    })
     expect(data.courses.length).toBeGreaterThan(0)
     expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(false)
     expect(data.todayCapacityMinutes).toBeNull()
     expect(data.plan).not.toBeNull()
     expect(data.plan?.incompleteCapacity).toBe(true)
     expect(data.plan?.todayRecommendation).toBeNull()
-    expect(data.upcomingDeadlines.map((item) => item.title)).toEqual([
-      'Контрольная',
-      'Проект',
-      'Экзамен',
-    ])
-    expect(data.upcomingDeadlines[0]?.dueDate).toBe('2026-11-30')
+    expect(data.upcomingDeadlines[0]).toMatchObject({
+      title: 'Промежуточная аттестация',
+      courseTitle: 'Современный менеджмент данных',
+      dueDate: '2026-10-20',
+      isOverdue: true,
+    })
+    expect(data.upcomingDeadlines).toHaveLength(8)
+    expect(data.upcomingDeadlines.some((item) => item.title === 'Контрольная' && item.dueDate === '2026-12-02')).toBe(true)
     expect(passStatusLabel('at_risk')).toMatch(/риск/i)
   })
 
-  it('leads editors to course setup and students to their available time', async () => {
+  it('leads the owner and a newly joined editor to course setup', async () => {
     const repo = createDemoRepository(createMemoryStorage())
     const [specialty] = await repo.listSpecialties()
     const { group } = await repo.createGroup(DEMO_USER_ID, {
@@ -40,9 +46,9 @@ describe('loadDashboardData', () => {
     })
     expect(dashboardNextStep(await load(DEMO_USER_ID)).href).toBe(`/g/${group.id}/courses/${course.id}?view=structure&add=work`)
     await repo.joinGroup('student', group.id)
-    expect(dashboardNextStep(await load('student')).href).toBeNull()
-    await repo.upsertCapacity('student', '2026-11-28', 0)
-    expect(dashboardNextStep(await load('student')).href).toBe(`/g/${group.id}/planner`)
+    expect(dashboardNextStep(await load('student')).href).toBe(
+      `/g/${group.id}/courses/${course.id}?view=structure&add=work`,
+    )
   })
 
   it('surfaces today recommendation after capacity is set', async () => {
@@ -51,19 +57,62 @@ describe('loadDashboardData', () => {
     const groups = await repo.listMyGroups(DEMO_USER_ID)
     const groupId = groups[0]!.id
     const courses = await repo.listCourses(groupId)
-    const assessments = await repo.listAssessments(courses[0]!.id)
-    const quiz = assessments.find((item) => item.title === 'Контрольная')!
+    const course = courses.find((item) => item.courseKey === BI4_GRADE_COURSE_KEY)
+    const assessments = await repo.listAssessments(course!.id)
+    const quiz = assessments.find((item) => item.title === 'Контрольная')
 
-    await repo.updateAssessment(DEMO_USER_ID, quiz.id, {
+    await repo.updateAssessment(DEMO_USER_ID, quiz!.id, {
       dueDate: '2026-11-28',
+    })
+    await repo.upsertAssessmentState(DEMO_USER_ID, {
+      assessmentId: quiz!.id,
+      status: 'pending',
+      actualScore: null,
+      expectedScore: null,
+      effortMinutesOverride: null,
+      remainingMinutes: 60,
     })
     await repo.upsertCapacity(DEMO_USER_ID, '2026-11-28', 120)
 
     const data = await loadDashboardData(repo, DEMO_USER_ID, groupId, '2026-11-28')
     expect(data.todayCapacityMinutes).toBe(120)
     expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(true)
-    expect(dashboardNextStep(data).href).toBe(`/g/${groupId}/courses/${courses[0]!.id}?work=${assessments[0]!.id}`)
+    expect(dashboardNextStep(data).href).toBe(`/g/${groupId}/courses/${course!.id}?work=${quiz!.id}`)
     expect(data.plan?.todayRecommendation?.task.title).toBe('Контрольная')
+  })
+
+  it('leads with the nearest deadline and lists the later ones by date', async () => {
+    const repo = createDemoRepository(createMemoryStorage())
+    const groups = await repo.listMyGroups(DEMO_USER_ID)
+    const data = await loadDashboardData(repo, DEMO_USER_ID, groups[0]!.id, '2026-11-28')
+
+    expect(data.deadlines.nearest).toMatchObject({
+      title: 'Контрольная',
+      courseTitle: 'Стратегический менеджмент',
+      dueDate: '2026-12-02',
+    })
+    expect(data.deadlines.following.map((item) => item.dueDate)).toEqual(
+      [...data.deadlines.following.map((item) => item.dueDate)].sort(),
+    )
+    expect(data.deadlines.following[0]).toMatchObject({
+      courseTitle: 'Правовая грамотность',
+      dueDate: '2026-12-04',
+    })
+    expect(data.deadlines.following.some((item) => item.dueDate < '2026-11-28')).toBe(false)
+  })
+})
+
+describe('selectUpcomingDeadlines', () => {
+  it('keeps the earliest open deadline first and drops dates before today', () => {
+    const result = selectUpcomingDeadlines([
+      { assessmentId: 'late', courseId: 'c', courseTitle: 'Философия', title: 'Зачёт', dueDate: '2026-12-11' },
+      { assessmentId: 'past', courseId: 'c', courseTitle: 'Философия', title: 'Старое', dueDate: '2026-10-01' },
+      { assessmentId: 'b', courseId: 'c', courseTitle: 'Право', title: 'Эссе', dueDate: '2026-12-04' },
+      { assessmentId: 'a', courseId: 'c', courseTitle: 'Право', title: 'Доклад', dueDate: '2026-12-04' },
+    ], '2026-11-28')
+
+    expect(result.nearest).toMatchObject({ assessmentId: 'a', title: 'Доклад' })
+    expect(result.following.map((item) => item.assessmentId)).toEqual(['b', 'late'])
   })
 })
 

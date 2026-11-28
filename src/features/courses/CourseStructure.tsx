@@ -23,7 +23,6 @@ function emptyAssessmentDraft(): AssessmentDraft {
     module: '',
     isRequired: true,
     blockingMinScore: '',
-    defaultEffortMinutes: '',
     sourceNote: '',
     sourceUrl: '',
   }
@@ -36,7 +35,6 @@ interface AssessmentDraft {
   module: string
   isRequired: boolean
   blockingMinScore: string
-  defaultEffortMinutes: string
   sourceNote: string
   sourceUrl: string
 }
@@ -74,7 +72,6 @@ function draftToAssessmentInput(courseId: string, draft: AssessmentDraft): Upser
     module: moduleRaw ? requireHseModules([Number(moduleRaw)])[0]! : null,
     isRequired: draft.isRequired,
     blockingMinScore: toOptionalNumber(draft.blockingMinScore),
-    defaultEffortMinutes: toOptionalNumber(draft.defaultEffortMinutes),
     sourceNote: draft.sourceNote.trim() || null,
     sourceUrl: draft.sourceUrl.trim() || null,
   }
@@ -242,7 +239,6 @@ function CourseStructureView({
                       <th className="px-2 py-2 font-medium">Срок</th>
                       <th className="px-2 py-2 font-medium">Обязат.</th>
                       <th className="px-2 py-2 font-medium">Блок. мин.</th>
-                      <th className="px-2 py-2 font-medium">Минуты</th>
                       {canEdit && <th className="px-2 py-2 font-medium">Действия</th>}
                     </tr>
                   </thead>
@@ -301,18 +297,6 @@ function CourseStructureView({
                 value={draft.dueDate}
                 disabled={busy}
                 onChange={(e) => setDraft((d) => ({ ...d, dueDate: e.target.value }))}
-              />
-            </label>
-            <label className={labelClass}>
-              Трудозатраты, мин
-              <input
-                className={fieldClass}
-                type="number"
-                min={0}
-                step={1}
-                value={draft.defaultEffortMinutes}
-                disabled={busy}
-                onChange={(e) => setDraft((d) => ({ ...d, defaultEffortMinutes: e.target.value }))}
               />
             </label>
             <details className="md:col-span-2">
@@ -502,9 +486,6 @@ function AssessmentRow({
   const [blockingMinScore, setBlockingMinScore] = useState(
     assessment.blockingMinScore === null ? '' : String(assessment.blockingMinScore),
   )
-  const [effort, setEffort] = useState(
-    assessment.defaultEffortMinutes === null ? '' : String(assessment.defaultEffortMinutes),
-  )
 
   useEffect(() => {
     setTitle(assessment.title)
@@ -513,7 +494,6 @@ function AssessmentRow({
     setModule(assessment.module === null ? '' : String(assessment.module))
     setIsRequired(assessment.isRequired)
     setBlockingMinScore(assessment.blockingMinScore === null ? '' : String(assessment.blockingMinScore))
-    setEffort(assessment.defaultEffortMinutes === null ? '' : String(assessment.defaultEffortMinutes))
     setEditing(false)
   }, [assessment])
 
@@ -526,7 +506,6 @@ function AssessmentRow({
         <td className="px-2 py-2">{assessment.dueDate ?? '—'}</td>
         <td className="px-2 py-2">{assessment.isRequired ? 'да' : 'нет'}</td>
         <td className="px-2 py-2">{assessment.blockingMinScore ?? '—'}</td>
-        <td className="px-2 py-2">{assessment.defaultEffortMinutes ?? '—'}</td>
         {canEdit && (
           <td className="px-2 py-2">
             <button
@@ -602,17 +581,6 @@ function AssessmentRow({
         />
       </td>
       <td className="px-2 py-2">
-        <input
-          className={fieldClass}
-          type="number"
-          min={0}
-          step={1}
-          value={effort}
-          disabled={busy}
-          onChange={(e) => setEffort(e.target.value)}
-        />
-      </td>
-      <td className="px-2 py-2">
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -626,7 +594,6 @@ function AssessmentRow({
                 module: module.trim() ? requireHseModules([Number(module)])[0]! : null,
                 isRequired,
                 blockingMinScore: toOptionalNumber(blockingMinScore),
-                defaultEffortMinutes: toOptionalNumber(effort),
               })
             }}
           >

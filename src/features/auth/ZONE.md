@@ -14,7 +14,7 @@
 - [x] `src/lib/supabase.ts` — только publishable/anon key
 - [x] `src/data/supabase-repository.ts` реализует `AdssRepository`
 - [x] `src/data/demo-repository.ts` — явный single-user fallback
-- [x] `supabase/seed.sql` — синтетика «Демо ВШБ»
+- [x] `supabase/seed.sql` — синтетический стенд «Бизнес-информатика, 4 курс», набор 2023
 - [x] UI входа/регистрации в `src/features/auth` (минимум для UC-01)
 
 ## Не трогать
