@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { AdssRepository } from '@/data/repositories'
 import { applyCourseImport } from '@/data/apply-course-import'
 import { parseHseCourseImport, type HseCourseImportDraft } from '@/domain/hse-course-import'
+import { formatModulesLabel } from '@/domain/hse-modules'
 import { formatWeightPercent } from './weight-sum'
 import { buttonClass, fieldClass, labelClass, secondaryButtonClass } from './ui'
 import type { Course } from '@/domain/types'
@@ -104,6 +105,8 @@ export function HseCourseImport({
               <span className="font-medium">{draft.course.title}</span>
               {' · '}
               {draft.course.term}
+              {' · '}
+              {formatModulesLabel(draft.course.modules)}
               {draft.course.teacherName ? ` · ${draft.course.teacherName}` : ''}
             </p>
             <p className="text-slate-600">
@@ -119,6 +122,8 @@ export function HseCourseImport({
                   {item.title}
                   {' — '}
                   {formatWeightPercent(item.weightBps)}
+                  {item.module !== null ? ` · модуль ${item.module}` : ''}
+                  {item.dueDate ? ` · до ${item.dueDate}` : ''}
                   {item.blockingMinScore !== null ? ' · блокирующий' : ''}
                 </li>
               ))}

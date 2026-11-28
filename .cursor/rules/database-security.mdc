@@ -17,4 +17,5 @@ alwaysApply: true
 - SECURITY DEFINER: fixed `search_path`, check auth inside, revoke public execute.
 - Never commit `service_role` keys. Client may only use publishable/anon key.
 - Migrations are additive; do not rewrite already-shipped migration files.
+- Migration filenames: sequential `NNNN_name.sql` only. Do not apply schema via Dashboard/MCP `apply_migration` — that records timestamp versions and breaks `db push` CI.
 - Seed data must be synthetic and labeled as demo.

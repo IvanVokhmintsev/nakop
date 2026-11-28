@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDemoRepository, DEMO_USER_ID } from '@/data/demo-repository'
-import { loadDashboardData, passStatusLabel } from './load-dashboard-data'
+import { dashboardNextStep, loadDashboardData, passStatusLabel } from './load-dashboard-data'
 
 describe('loadDashboardData', () => {
   it('returns setup steps and no invented plan metrics for fresh demo seed', async () => {
@@ -27,6 +27,24 @@ describe('loadDashboardData', () => {
     expect(passStatusLabel('at_risk')).toMatch(/риск/i)
   })
 
+  it('leads editors to course setup and students to their available time', async () => {
+    const repo = createDemoRepository(createMemoryStorage())
+    const [specialty] = await repo.listSpecialties()
+    const { group } = await repo.createGroup(DEMO_USER_ID, {
+      name: 'Демо группа', specialtyId: specialty!.id, admissionYear: 2024,
+    })
+    const load = (userId: string) => loadDashboardData(repo, userId, group.id, '2026-11-28')
+    expect(dashboardNextStep(await load(DEMO_USER_ID)).href).toBe(`/g/${group.id}/courses?add=course`)
+    const course = await repo.createCourse(DEMO_USER_ID, {
+      groupId: group.id, title: 'Демо курс', term: '2026', passingScore: 4, gradingSupported: true,
+    })
+    expect(dashboardNextStep(await load(DEMO_USER_ID)).href).toBe(`/g/${group.id}/courses/${course.id}?view=structure&add=work`)
+    await repo.joinGroup('student', group.id)
+    expect(dashboardNextStep(await load('student')).href).toBeNull()
+    await repo.upsertCapacity('student', '2026-11-28', 0)
+    expect(dashboardNextStep(await load('student')).href).toBe(`/g/${group.id}/planner`)
+  })
+
   it('surfaces today recommendation after capacity is set', async () => {
     const storage = createMemoryStorage()
     const repo = createDemoRepository(storage)
@@ -44,6 +62,7 @@ describe('loadDashboardData', () => {
     const data = await loadDashboardData(repo, DEMO_USER_ID, groupId, '2026-11-28')
     expect(data.todayCapacityMinutes).toBe(120)
     expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(true)
+    expect(dashboardNextStep(data).href).toBe(`/g/${groupId}/courses/${courses[0]!.id}?work=${assessments[0]!.id}`)
     expect(data.plan?.todayRecommendation?.task.title).toBe('Контрольная')
   })
 })

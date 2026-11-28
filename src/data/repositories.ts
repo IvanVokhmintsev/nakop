@@ -39,6 +39,8 @@ export interface UpsertCourseInput {
   title: string
   courseKey?: string | null
   term: string
+  /** HSE modules 1..4; omit/empty when unknown. */
+  modules?: number[]
   teacherName?: string | null
   passingScore: number
   gradingSupported: boolean
@@ -54,6 +56,8 @@ export interface UpsertAssessmentInput {
   title: string
   weightBps: number
   dueDate?: string | null
+  /** Module 1..4 for session/module control; null = continuous / unknown. */
+  module?: number | null
   isRequired: boolean
   blockingMinScore?: number | null
   defaultEffortMinutes?: number | null

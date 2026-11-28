@@ -72,6 +72,8 @@ export interface Course {
   title: string
   courseKey: string | null
   term: string
+  /** HSE modules 1..4 when the offering is taught; empty = unknown. */
+  modules: number[]
   teacherName: string | null
   passingScore: number
   gradingSupported: boolean
@@ -98,6 +100,8 @@ export interface Assessment {
   weightBps: number
   /** Deadline of this control item; null means unknown, not infinite. */
   dueDate: string | null
+  /** Module of intermediate attestation / session control; null = continuous / unknown. */
+  module: number | null
   isRequired: boolean
   blockingMinScore: number | null
   defaultEffortMinutes: number | null

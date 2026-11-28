@@ -14,6 +14,7 @@ function assessment(
     courseId: 'course',
     parentId: null,
     dueDate: null,
+    module: null,
     isRequired: false,
     blockingMinScore: null,
     defaultEffortMinutes: null,

@@ -25,18 +25,18 @@ insert into public.group_members (group_id, user_id, role)
 values ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'owner')
 on conflict (group_id, user_id) do nothing;
 
-insert into public.courses (id, group_id, title, course_key, term, passing_score, grading_supported, source_note)
+insert into public.courses (id, group_id, title, course_key, term, modules, passing_score, grading_supported, source_note)
 values ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000002',
-  'Демо: анализ данных', 'demo-data-analysis', '2026/2027', 4, true, 'Синтетические демо-данные')
+  'Демо: анализ данных', 'demo-data-analysis', '2026/2027', array[1, 2]::smallint[], 4, true, 'Синтетические демо-данные')
 on conflict (id) do nothing;
 
-insert into public.assessments (id, course_id, title, weight_bps, is_required,
+insert into public.assessments (id, course_id, title, weight_bps, is_required, module,
   blocking_min_score, default_effort_minutes, source_note)
 values
   ('00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000003',
-    'Контрольная', 3000, true, null, 60, 'Синтетические демо-данные'),
+    'Контрольная', 3000, true, 1, null, 60, 'Синтетические демо-данные'),
   ('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000003',
-    'Проект', 3000, true, null, 180, 'Синтетические демо-данные'),
+    'Проект', 3000, true, 2, null, 180, 'Синтетические демо-данные'),
   ('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000003',
-    'Экзамен', 4000, true, 4, 120, 'Синтетические демо-данные')
+    'Экзамен', 4000, true, 2, 4, 120, 'Синтетические демо-данные')
 on conflict (id) do nothing;

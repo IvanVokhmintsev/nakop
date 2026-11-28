@@ -1,4 +1,5 @@
 import { requireAdmissionYear, requireSpecialtyName } from '@/domain/admission-year'
+import { requireHseModules } from '@/domain/hse-modules'
 import type {
   Assessment,
   Course,
@@ -20,7 +21,7 @@ const specialtyId = '00000000-0000-4000-8000-000000000010'
 const cohortId = '00000000-0000-4000-8000-000000000011'
 const groupId = '00000000-0000-4000-8000-000000000002'
 const courseId = '00000000-0000-4000-8000-000000000003'
-const storageKey = 'adss-demo-v6'
+const storageKey = 'adss-demo-v7'
 
 interface DemoData {
   profiles: Record<string, Profile>
@@ -58,7 +59,7 @@ function initialData(): DemoData {
     members: [{ groupId, userId: DEMO_USER_ID, role: 'owner', joinedAt: createdAt }],
     courses: [{
       id: courseId, groupId, title: 'Демо: анализ данных', courseKey: 'demo-data-analysis',
-      term: '2026/2027', teacherName: null, passingScore: 4, gradingSupported: true,
+      term: '2026/2027', modules: [1, 2], teacherName: null, passingScore: 4, gradingSupported: true,
       gradingNote: null, ...source, ...audit,
     }],
     assessments: [
@@ -68,6 +69,7 @@ function initialData(): DemoData {
         defaultEffortMinutes: 60,
         blockingMinScore: null,
         dueDate: '2026-11-30',
+        module: 1,
       },
       {
         title: 'Проект',
@@ -75,6 +77,7 @@ function initialData(): DemoData {
         defaultEffortMinutes: 180,
         blockingMinScore: null,
         dueDate: '2026-12-05',
+        module: 2,
       },
       {
         title: 'Экзамен',
@@ -82,6 +85,7 @@ function initialData(): DemoData {
         defaultEffortMinutes: 120,
         blockingMinScore: 4,
         dueDate: '2026-12-20',
+        module: 2,
       },
     ].map((assessment, index) => ({
       id: `00000000-0000-4000-8000-00000000000${index + 4}`,
@@ -135,6 +139,7 @@ function audit(userId = DEMO_USER_ID) {
 function validateCourse(course: Course) {
   requiredText(course.title)
   requiredText(course.term)
+  course.modules = requireHseModules(course.modules)
   scoreSchema.parse(course.passingScore)
   if (course.sourceUrl !== null) httpUrlSchema.parse(course.sourceUrl)
   return course
@@ -152,6 +157,7 @@ function validateAssessment(assessment: Assessment) {
   requiredText(assessment.title)
   weightBpsSchema.parse(assessment.weightBps)
   if (assessment.dueDate !== null) validDate(assessment.dueDate)
+  if (assessment.module !== null) requireHseModules([assessment.module])
   if (assessment.blockingMinScore !== null) scoreSchema.parse(assessment.blockingMinScore)
   if (assessment.sourceUrl !== null) httpUrlSchema.parse(assessment.sourceUrl)
   validateMinutes(assessment.defaultEffortMinutes)
@@ -335,6 +341,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       requireUserId(editorId)
       const course = validateCourse({
         id: crypto.randomUUID(), groupId: input.groupId, title: input.title, term: input.term,
+        modules: input.modules ?? [],
         passingScore: input.passingScore, gradingSupported: input.gradingSupported,
         courseKey: input.courseKey ?? null, teacherName: input.teacherName ?? null,
         gradingNote: input.gradingNote ?? null, sourceNote: input.sourceNote ?? null,
@@ -372,6 +379,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         weightBps: input.weightBps,
         isRequired: input.isRequired,
         dueDate: input.dueDate ?? null,
+        module: input.module ?? null,
         blockingMinScore: input.blockingMinScore ?? null,
         defaultEffortMinutes: input.defaultEffortMinutes ?? null,
         sourceNote: input.sourceNote ?? null,

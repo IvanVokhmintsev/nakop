@@ -1,16 +1,24 @@
 /**
  * Map parsed HSE course card → ADSS course/assessment import draft.
  * Multi-module cards: use the latest intermediate formula as the course total.
+ * Exam-like controls get module + session due date from the typical HSE calendar.
  */
 
 import { parseHseCourseHtml, type HseCourseHtmlExtract, type HseIntermediateFormula } from './hse-course-html'
 import { parseHseGradingFormula, type ParsedGradingFormula } from './hse-grading-formula'
+import {
+  looksLikeSessionAssessment,
+  parseModulesFromWhenTaught,
+  suggestSessionDueDate,
+  type HseModule,
+} from './hse-modules'
 
 /** Course fields ready for repository.createCourse (without groupId). */
 export interface HseImportedCourseFields {
   title: string
   courseKey: string | null
   term: string
+  modules: number[]
   teacherName: string | null
   passingScore: number
   gradingSupported: boolean
@@ -24,6 +32,7 @@ export interface HseImportedAssessmentFields {
   title: string
   weightBps: number
   dueDate: string | null
+  module: number | null
   isRequired: boolean
   blockingMinScore: number | null
   defaultEffortMinutes: number | null
@@ -72,11 +81,27 @@ function pickFinalFormula(formulas: HseIntermediateFormula[]): HseIntermediateFo
   return formulas[formulas.length - 1]!
 }
 
+function resolveAssessmentModule(
+  title: string,
+  selectedFormula: HseIntermediateFormula | null,
+  courseModules: number[],
+): HseModule | null {
+  if (selectedFormula?.module) return selectedFormula.module as HseModule
+  if (!looksLikeSessionAssessment(title)) return null
+  const last = courseModules[courseModules.length - 1]
+  return last && last >= 1 && last <= 4 ? last as HseModule : null
+}
+
 export function buildHseCourseImport(
   extract: HseCourseHtmlExtract,
   groupDefaults?: { passingScore?: number },
 ): HseCourseImportDraft {
   const warnings = [...extract.warnings]
+  const courseModules = parseModulesFromWhenTaught(extract.whenTaught)
+  if (courseModules.length === 0 && extract.whenTaught) {
+    warnings.push('Не удалось разобрать модули из «Когда читается»')
+  }
+
   const selectedFormula = pickFinalFormula(extract.formulas)
   if (extract.formulas.length > 1 && selectedFormula) {
     warnings.push(
@@ -89,17 +114,28 @@ export function buildHseCourseImport(
     : null
   if (parsedFormula) warnings.push(...parsedFormula.warnings)
 
+  const term = extract.term ?? selectedFormula?.term ?? 'неизвестно'
   const assessments: HseImportedAssessmentFields[] = []
   if (parsedFormula?.valid) {
-    for (const term of parsedFormula.terms) {
-      const control = findControl(extract, term.title)
+    for (const termItem of parsedFormula.terms) {
+      const control = findControl(extract, termItem.title)
       if (!control) {
-        warnings.push(`В элементах контроля нет точного соответствия для «${term.title}»`)
+        warnings.push(`В элементах контроля нет точного соответствия для «${termItem.title}»`)
+      }
+      const module = resolveAssessmentModule(termItem.title, selectedFormula, courseModules)
+      const dueDate = looksLikeSessionAssessment(termItem.title)
+        ? suggestSessionDueDate(module, term === 'неизвестно' ? '2026/2027' : term)
+        : null
+      if (dueDate) {
+        warnings.push(
+          `Для «${termItem.title}» проставлен ориентир сессии модуля ${module}: ${dueDate} (не индивидуальное расписание)`,
+        )
       }
       assessments.push({
-        title: term.title,
-        weightBps: term.weightBps,
-        dueDate: null,
+        title: termItem.title,
+        weightBps: termItem.weightBps,
+        dueDate,
+        module,
         isRequired: true,
         blockingMinScore: control?.mentionsBlocking ? 4 : null,
         defaultEffortMinutes: null,
@@ -120,7 +156,8 @@ export function buildHseCourseImport(
   const course: HseImportedCourseFields = {
     title: extract.title ?? 'Без названия',
     courseKey: extract.courseKey,
-    term: extract.term ?? selectedFormula?.term ?? 'неизвестно',
+    term,
+    modules: courseModules,
     teacherName,
     passingScore: groupDefaults?.passingScore ?? 4,
     gradingSupported,
