@@ -8,14 +8,14 @@
 
 ## Делать
 
-- [ ] UC-01: список групп, создание, приглашение, вступление (через repo API)
-- [ ] UC-02: курсы и assessments, сумма весов, source note/url, unsupported flag
-- [ ] Редакторский UI только для owner/editor; student — read-only структура
-- [ ] Хуки/компоненты только в `src/features/groups` и `src/features/courses`
+- [x] UC-01: список групп, создание, приглашение, вступление (через repo API)
+- [x] UC-02: курсы и assessments, сумма весов, source note/url, unsupported flag
+- [x] Редакторский UI только для owner/editor; student — read-only структура
+- [x] Хуки/компоненты только в `src/features/groups` и `src/features/courses`
 
 ## Зависимости
 
-Мокать `AdssRepository` в Story/dev, пока зона A не смержена; не копировать SQL.
+Роль A смержена: используем `createRepository()` / demo + supabase адаптеры. Не копировать SQL.
 
 ## Не трогать
 
