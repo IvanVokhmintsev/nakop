@@ -1,4 +1,5 @@
 import type { AdssRepository } from '@/data/repositories'
+import { listDeadlineLeaves, resolveCourseLevelInputs } from '@/domain/assessment-tree'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { horizonDates } from '@/domain/scheduling'
 import type { Assessment, PassStatus, PlannerTask, UserAssessmentState } from '@/domain/types'
@@ -34,40 +35,31 @@ export async function loadPlannerData(repo: AdssRepository, userId: string, grou
       : []
     const statesByAssessment = new Map(states.map((state) => [state.assessmentId, state]))
     const targetScore = goal?.targetScore ?? null
-    const assessmentsWithState = assessments.map((assessment) => ({
-      assessment,
-      state: statesByAssessment.get(assessment.id),
-    }))
+    const { inputs } = resolveCourseLevelInputs(assessments, statesByAssessment)
     const summary = computeGradeSummary({
-      assessments: assessmentsWithState.map(({ assessment, state }) => ({
-        id: assessment.id,
-        title: assessment.title,
-        weightBps: assessment.weightBps,
-        isRequired: assessment.isRequired,
-        blockingMinScore: assessment.blockingMinScore,
-        status: state?.status ?? 'pending',
-        actualScore: state?.actualScore ?? null,
-        expectedScore: state?.expectedScore ?? null,
-      })),
+      assessments: inputs,
       targetScore,
       passingScore: course.passingScore,
       gradingSupported: course.gradingSupported,
     })
-    const tasks = assessmentsWithState.map<PlannerTask>(({ assessment, state }) => {
+    const byId = new Map(assessments.map((item) => [item.id, item]))
+    const tasks = listDeadlineLeaves(assessments).map<PlannerTask>((leaf) => {
+      const assessment = byId.get(leaf.id)!
+      const state = statesByAssessment.get(leaf.id)
       const expectedScore = state?.expectedScore ?? null
-      const weight = assessment.weightBps / 10000
+      const weight = leaf.weightBps / 10000
       return {
         ...effort(assessment, state),
-        id: assessment.id,
-        title: assessment.title,
-        weightBps: assessment.weightBps,
-        isRequired: assessment.isRequired,
-        blockingMinScore: assessment.blockingMinScore,
+        id: leaf.id,
+        title: leaf.title,
+        weightBps: leaf.weightBps,
+        isRequired: leaf.isRequired,
+        blockingMinScore: leaf.blockingMinScore,
         status: state?.status ?? 'pending',
         expectedScore,
         courseId: course.id,
         courseTitle: course.title,
-        dueDate: assessment.dueDate,
+        dueDate: leaf.dueDate,
         gradingSupported: summary.valid,
         passingScore: course.passingScore,
         targetScore,

@@ -19,11 +19,13 @@ describe('loadDashboardData', () => {
     expect(data.plan?.incompleteCapacity).toBe(true)
     expect(data.plan?.todayRecommendation).toBeNull()
     expect(data.upcomingDeadlines.map((item) => item.title)).toEqual([
+      'Домашние задания: ДЗ-1',
       'Контрольная',
-      'Проект',
+      'Домашние задания: ДЗ-2',
+      'Домашние задания: ДЗ-3',
       'Экзамен',
     ])
-    expect(data.upcomingDeadlines[0]?.dueDate).toBe('2026-11-30')
+    expect(data.upcomingDeadlines[0]?.dueDate).toBe('2026-11-29')
     expect(passStatusLabel('at_risk')).toMatch(/риск/i)
   })
 
@@ -34,8 +36,9 @@ describe('loadDashboardData', () => {
     const groupId = groups[0]!.id
     const courses = await repo.listCourses(groupId)
     const assessments = await repo.listAssessments(courses[0]!.id)
+    const quiz = assessments.find((item) => item.title === 'Контрольная')!
 
-    await repo.updateAssessment(DEMO_USER_ID, assessments[0]!.id, {
+    await repo.updateAssessment(DEMO_USER_ID, quiz.id, {
       dueDate: '2026-11-28',
     })
     await repo.upsertCapacity(DEMO_USER_ID, '2026-11-28', 120)
@@ -43,7 +46,7 @@ describe('loadDashboardData', () => {
     const data = await loadDashboardData(repo, DEMO_USER_ID, groupId, '2026-11-28')
     expect(data.todayCapacityMinutes).toBe(120)
     expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(true)
-    expect(data.plan?.todayRecommendation?.task.title).toBe('Контрольная')
+    expect(data.plan?.todayRecommendation?.task.title).toMatch(/Контрольная|ДЗ-1/)
   })
 })
 

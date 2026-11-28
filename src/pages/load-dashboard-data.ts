@@ -1,4 +1,5 @@
 import type { AdssRepository } from '@/data/repositories'
+import { listDeadlineLeaves, resolveCourseLevelInputs } from '@/domain/assessment-tree'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { buildStudyPlan } from '@/domain/priority-engine'
 import { horizonDates } from '@/domain/scheduling'
@@ -73,40 +74,32 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       : []
   const statesByAssessment = new Map(states.map((state) => [state.assessmentId, state]))
   const targetScore = goal?.targetScore ?? null
-  const assessmentsWithState = assessments.map((assessment) => ({
-    assessment,
-    state: statesByAssessment.get(assessment.id),
-  }))
+  const { inputs, warnings: treeWarnings } = resolveCourseLevelInputs(assessments, statesByAssessment)
   const summary = computeGradeSummary({
-    assessments: assessmentsWithState.map(({ assessment, state }) => ({
-      id: assessment.id,
-      title: assessment.title,
-      weightBps: assessment.weightBps,
-      isRequired: assessment.isRequired,
-      blockingMinScore: assessment.blockingMinScore,
-      status: state?.status ?? 'pending',
-      actualScore: state?.actualScore ?? null,
-      expectedScore: state?.expectedScore ?? null,
-    })),
+    assessments: inputs,
     targetScore,
     passingScore: course.passingScore,
     gradingSupported: course.gradingSupported,
   })
-  const tasks = assessmentsWithState.map<PlannerTask>(({ assessment, state }) => {
+  const leaves = listDeadlineLeaves(assessments)
+  const byId = new Map(assessments.map((item) => [item.id, item]))
+  const tasks = leaves.map<PlannerTask>((leaf) => {
+    const assessment = byId.get(leaf.id)!
+    const state = statesByAssessment.get(leaf.id)
     const expectedScore = state?.expectedScore ?? null
-    const weight = assessment.weightBps / 10000
+    const weight = leaf.weightBps / 10000
     return {
       ...effort(assessment, state),
-      id: assessment.id,
-      title: assessment.title,
-      weightBps: assessment.weightBps,
-      isRequired: assessment.isRequired,
-      blockingMinScore: assessment.blockingMinScore,
+      id: leaf.id,
+      title: leaf.title,
+      weightBps: leaf.weightBps,
+      isRequired: leaf.isRequired,
+      blockingMinScore: leaf.blockingMinScore,
       status: state?.status ?? 'pending',
       expectedScore,
       courseId: course.id,
       courseTitle: course.title,
-      dueDate: assessment.dueDate,
+      dueDate: leaf.dueDate,
       gradingSupported: summary.valid,
       passingScore: course.passingScore,
       targetScore,
@@ -115,7 +108,14 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       potentialGain: summary.valid && expectedScore !== null ? weight * expectedScore : null,
     }
   })
-  return { assessments, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
+  return {
+    assessments,
+    summary,
+    tasks,
+    treeWarnings,
+    leaves,
+    hasPersonalData: states.length > 0 || goal !== null,
+  }
 }
 
 export async function loadDashboardData(
@@ -188,8 +188,13 @@ export async function loadDashboardData(
       'Есть курсы с неподдерживаемой формулой — по ним нет числового академического риска.',
     )
   }
-  if (bundles.some((bundle) => bundle.assessments.some((item) => item.dueDate === null))) {
-    incompleteDataWarnings.push('У части заданий нет дедлайна — они не попадут в недельный план.')
+  for (const warning of bundles.flatMap((bundle) => bundle.treeWarnings)) {
+    incompleteDataWarnings.push(warning)
+  }
+  if (bundles.some((bundle) => bundle.leaves.some((item) => item.dueDate === null))) {
+    incompleteDataWarnings.push(
+      'У части элементов контроля (или подзадач) нет дедлайна — они не попадут в недельный план.',
+    )
   }
   if (!hasAnyCapacity) {
     incompleteDataWarnings.push(

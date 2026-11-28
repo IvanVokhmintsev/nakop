@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useState, type FormEvent } from 'react'
 import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from '@/data/repositories'
+import { childrenOf, topLevelAssessments } from '@/domain/assessment-tree'
 import type { Assessment, Course } from '@/domain/types'
 import { WeightSumIndicator } from './WeightSumIndicator'
 import { formatWeightPercent, sumWeightBps } from './weight-sum'
@@ -13,10 +14,11 @@ export interface CourseStructureProps {
   onCourseUpdated?: (course: Course) => void
 }
 
-function emptyAssessmentDraft(): AssessmentDraft {
+function emptyAssessmentDraft(parentId: string | null = null): AssessmentDraft {
   return {
+    parentId,
     title: '',
-    weightPercent: '10',
+    weightPercent: parentId ? '25' : '10',
     dueDate: '',
     isRequired: true,
     blockingMinScore: '',
@@ -27,6 +29,7 @@ function emptyAssessmentDraft(): AssessmentDraft {
 }
 
 interface AssessmentDraft {
+  parentId: string | null
   title: string
   weightPercent: string
   dueDate: string
@@ -52,6 +55,7 @@ function percentToBps(raw: string): number {
 function draftToAssessmentInput(courseId: string, draft: AssessmentDraft): UpsertAssessmentInput {
   return {
     courseId,
+    parentId: draft.parentId,
     title: draft.title.trim(),
     weightBps: percentToBps(draft.weightPercent),
     dueDate: draft.dueDate.trim() || null,
@@ -157,10 +161,15 @@ function CourseStructureView({
     }
   }
 
-  const totalBps = assessments ? sumWeightBps(assessments) : 0
+  const roots = assessments ? topLevelAssessments(assessments) : []
+  const totalBps = sumWeightBps(roots)
   const sourceUpdated = course.updatedAt
     ? new Date(course.updatedAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })
     : null
+  const draftParentTitle =
+    draft.parentId && assessments
+      ? assessments.find((item) => item.id === draft.parentId)?.title
+      : null
 
   return (
     <section className="space-y-6" aria-label={`Курс ${course.title}`}>
@@ -272,6 +281,10 @@ function CourseStructureView({
 
       <div className="space-y-3">
         <h3 className="text-lg font-semibold">Элементы контроля</h3>
+        <p className="text-sm text-slate-600">
+          Дедлайны привязаны к элементам и подзадачам. Составной элемент (ДЗ и т.п.) может иметь
+          линейную подформулу: веса подзадач суммируются до 100% внутри родителя.
+        </p>
         {assessments === null ? (
           <p role="status" className="text-slate-600">
             Загрузка…
@@ -279,7 +292,7 @@ function CourseStructureView({
         ) : (
           <>
             <WeightSumIndicator totalBps={totalBps} />
-            {assessments.length === 0 ? (
+            {roots.length === 0 ? (
               <p className="text-slate-600">Пока нет элементов контроля.</p>
             ) : (
               <div className="overflow-x-auto">
@@ -296,15 +309,43 @@ function CourseStructureView({
                     </tr>
                   </thead>
                   <tbody>
-                    {assessments.map((assessment) => (
-                      <AssessmentRow
-                        key={assessment.id}
-                        assessment={assessment}
-                        canEdit={canEdit}
-                        busy={busy}
-                        onSave={(patch) => void saveAssessment(assessment, patch)}
-                      />
-                    ))}
+                    {roots.map((root) => {
+                      const kids = childrenOf(assessments, root.id)
+                      return (
+                        <Fragment key={root.id}>
+                          <AssessmentRow
+                            assessment={root}
+                            depth={0}
+                            canEdit={canEdit}
+                            busy={busy}
+                            onSave={(patch) => void saveAssessment(root, patch)}
+                            onAddChild={
+                              canEdit
+                                ? () => setDraft(emptyAssessmentDraft(root.id))
+                                : undefined
+                            }
+                          />
+                          {kids.length > 0 ? (
+                            <tr className="border-b border-slate-100">
+                              <td colSpan={canEdit ? 7 : 6} className="px-2 py-1 text-xs text-slate-500">
+                                Подформула «{root.title}»: сумма весов подзадач{' '}
+                                {formatWeightPercent(sumWeightBps(kids))} (нужно 100%)
+                              </td>
+                            </tr>
+                          ) : null}
+                          {kids.map((child) => (
+                            <AssessmentRow
+                              key={child.id}
+                              assessment={child}
+                              depth={1}
+                              canEdit={canEdit}
+                              busy={busy}
+                              onSave={(patch) => void saveAssessment(child, patch)}
+                            />
+                          ))}
+                        </Fragment>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -315,7 +356,15 @@ function CourseStructureView({
 
       {canEdit && (
         <form className="grid gap-3 rounded-md border border-slate-200 p-4 md:grid-cols-2" onSubmit={(e) => void addAssessment(e)}>
-          <h3 className="text-base font-semibold md:col-span-2">Добавить элемент</h3>
+          <h3 className="text-base font-semibold md:col-span-2">
+            {draftParentTitle ? `Добавить подзадачу · ${draftParentTitle}` : 'Добавить элемент контроля'}
+          </h3>
+          {draftParentTitle ? (
+            <p className="md:col-span-2 text-sm text-slate-600">
+              Вес подзадачи — доля внутри «{draftParentTitle}», не доля всего курса. Срок задаётся у
+              подзадачи.
+            </p>
+          ) : null}
           <label className={labelClass}>
             Название
             <input
@@ -403,10 +452,20 @@ function CourseStructureView({
               onChange={(e) => setDraft((d) => ({ ...d, sourceUrl: e.target.value }))}
             />
           </label>
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 flex flex-wrap gap-2">
             <button className={buttonClass} disabled={busy}>
-              Добавить
+              {draftParentTitle ? 'Добавить подзадачу' : 'Добавить'}
             </button>
+            {draft.parentId ? (
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                disabled={busy}
+                onClick={() => setDraft(emptyAssessmentDraft(null))}
+              >
+                К элементу верхнего уровня
+              </button>
+            ) : null}
           </div>
         </form>
       )}
@@ -420,14 +479,18 @@ function CourseStructureView({
 
 function AssessmentRow({
   assessment,
+  depth,
   canEdit,
   busy,
   onSave,
+  onAddChild,
 }: {
   assessment: Assessment
+  depth: 0 | 1
   canEdit: boolean
   busy: boolean
   onSave: (patch: Partial<UpsertAssessmentInput>) => void
+  onAddChild?: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(assessment.title)
@@ -454,7 +517,9 @@ function AssessmentRow({
   if (!canEdit || !editing) {
     return (
       <tr className="border-b border-slate-100 align-top">
-        <td className="px-2 py-2 font-medium">{assessment.title}</td>
+        <td className={`px-2 py-2 font-medium ${depth === 1 ? 'pl-6 text-slate-800' : ''}`}>
+          {depth === 1 ? `↳ ${assessment.title}` : assessment.title}
+        </td>
         <td className="px-2 py-2">{formatWeightPercent(assessment.weightBps)}</td>
         <td className="px-2 py-2">{assessment.dueDate ?? '—'}</td>
         <td className="px-2 py-2">{assessment.isRequired ? 'да' : 'нет'}</td>
@@ -462,14 +527,21 @@ function AssessmentRow({
         <td className="px-2 py-2">{assessment.defaultEffortMinutes ?? '—'}</td>
         {canEdit && (
           <td className="px-2 py-2">
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              disabled={busy}
-              onClick={() => setEditing(true)}
-            >
-              Изменить
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                disabled={busy}
+                onClick={() => setEditing(true)}
+              >
+                Изменить
+              </button>
+              {onAddChild ? (
+                <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onAddChild}>
+                  Подзадача
+                </button>
+              ) : null}
+            </div>
           </td>
         )}
       </tr>

@@ -82,10 +82,18 @@ export interface Course {
   updatedAt: string
 }
 
-/** weightBps: 1000 = 10%. Sum must be 10000 for supported grading. */
+/**
+ * Control item in a course formula.
+ * weightBps: 1000 = 10%. Top-level siblings must sum to 10000 for supported grading.
+ * Optional one-level nesting: parentId points at a top-level item; children define a
+ * linear sub-formula (their weightBps also sum to 10000). Deadlines and personal
+ * effort/status live on leaves; composite parents derive score from children.
+ */
 export interface Assessment {
   id: string
   courseId: string
+  /** Null for course-formula terms; set for subtasks of a composite term. */
+  parentId: string | null
   title: string
   weightBps: number
   dueDate: string | null
