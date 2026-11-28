@@ -8,24 +8,33 @@
 
 ## Команда из 3 + ИИ-агенты
 
-Роль A (Data/Auth) уже в `main`. Параллельно берите **три** зоны, не пять сразу:
+Роли A/B/C уже в `main`. Дальше параллельно: **D** (в работе) + **E** (свободно).
 
 | Человек | Стартовая зона | PR / ветка |
 |---|---|---|
-| 1 — интегратор | contracts, миграции, ревью, merge | отдельный contract-PR при необходимости |
-| 2 | **B** Groups/Courses **или** **C** Grades | PR #3 / #4 |
-| 3 | **D** Planner **или** **E** Dashboard | PR #5 / #6 |
+| 1 — интегратор | contracts, миграции, ревью, merge queue | отдельный contract-PR при необходимости |
+| 2 | **D** Planner | PR #5 |
+| 3 | **E** Dashboard | PR #6 |
 
-Рекомендуемый старт: **B + C + D**. Dashboard (E) — когда engines дают данные.  
-Auto-merge: см. `docs/GITHUB_AUTO_MERGE.md` (включает только владелец репо).
+Auto-merge: владелец один раз `./scripts/enable-agent-automation.sh`; дальше ready PR на `cursor/*` + зелёный CI → workflow `Queue auto-merge` (`docs/GITHUB_AUTO_MERGE.md`).
 
 | Роль | PR | Ветка | Зона |
 |---|---|---|---|
 | A — Data/Auth | #2 (merged) | `cursor/role-a-data-auth-0cf0` | `supabase/`, `src/data/*-repository*`, `src/lib/supabase*`, `src/features/auth` |
-| B — Groups/Courses | #3 | `cursor/role-b-groups-courses-0cf0` | `src/features/groups`, `src/features/courses` |
-| C — Grades | #4 | `cursor/role-c-grades-0cf0` | `src/domain/grade-engine*`, `src/features/grades` |
+| B — Groups/Courses | #3 (merged) | `cursor/role-b-groups-courses-0cf0` | `src/features/groups`, `src/features/courses` |
+| C — Grades | #4 (merged) | `cursor/role-c-grades-0cf0` | `src/domain/grade-engine*`, `src/features/grades` |
 | D — Planner | #5 | `cursor/role-d-planner-0cf0` | `src/domain/priority-engine*`, `scheduling*`, `src/features/planner` |
 | E — Dashboard/UX | #6 | `cursor/role-e-dashboard-0cf0` | `src/pages`, `src/app`, `src/components` |
+
+## Промпт для Cursor Cloud Agent
+
+```
+Возьми свободный workstream-PR своей зоны (draft без assignee).
+Прочитай ZONE.md и AGENTS.md. Работай только в файлах зоны.
+Не трогай types.ts / repositories.ts / supabase migrations.
+Перед сдачей: npm run typecheck && npm run test && npm run build.
+Сними draft (Ready), когда готово — Queue auto-merge подхватит зелёный CI.
+```
 
 ## Правила антидубля
 
