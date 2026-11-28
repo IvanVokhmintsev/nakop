@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BI4_GRADE_COURSE_KEY } from './bi4-demo-seed'
 import { createDemoRepository, DEMO_USER_ID } from './demo-repository'
 
 function memoryStorage(): Storage {
@@ -18,7 +19,8 @@ describe('demo repository', () => {
     const storage = memoryStorage()
     const repo = createDemoRepository(storage)
     const [group] = await repo.listMyGroups(DEMO_USER_ID)
-    const [course] = await repo.listCourses(group!.id)
+    const courses = await repo.listCourses(group!.id)
+    const course = courses.find((item) => item.courseKey === BI4_GRADE_COURSE_KEY)
     const [graded, pending] = await repo.listAssessments(course!.id)
     const state = { expectedScore: null, effortMinutesOverride: null, remainingMinutes: null }
 
@@ -54,10 +56,32 @@ describe('demo repository', () => {
     expect(await repo.listJoinableGroups(DEMO_USER_ID)).not.toContainEqual(expect.objectContaining({ id: group.id }))
     expect((await repo.listJoinableGroups(studentId)).some((item) => item.id === group.id)).toBe(true)
 
+    const course = await repo.createCourse(DEMO_USER_ID, {
+      groupId: group.id,
+      title: 'Стратегический менеджмент',
+      term: '2026/2027',
+      modules: [2],
+      passingScore: 4,
+      gradingSupported: true,
+    })
+    const assessment = await repo.createAssessment(DEMO_USER_ID, {
+      courseId: course.id,
+      title: 'Контрольная',
+      weightBps: 10000,
+      isRequired: true,
+      dueDate: '2026-12-20',
+    })
+
     const joined = await repo.joinGroup(studentId, group.id)
-    expect(joined.membership.role).toBe('student')
-    expect((await repo.joinGroup(studentId, group.id)).membership.role).toBe('student')
+    expect(joined.membership.role).toBe('editor')
+    expect((await repo.joinGroup(studentId, group.id)).membership.role).toBe('editor')
     expect(await repo.listMembers(group.id)).toHaveLength(2)
+
+    const moved = await repo.updateAssessment(studentId, assessment.id, { dueDate: '2026-12-01' })
+    expect(moved.dueDate).toBe('2026-12-01')
+    await expect(repo.updateAssessment('22222222-2222-4222-8222-222222222222', assessment.id, {
+      dueDate: '2026-12-02',
+    })).rejects.toThrow()
 
     const updated = await repo.updateGroup(DEMO_USER_ID, group.id, {
       name: 'Демо: обновлено',
@@ -69,10 +93,25 @@ describe('demo repository', () => {
       specialtyName: 'Бизнес-информатика',
       admissionYear: 2023,
     })
-    await expect(repo.updateGroup(studentId, group.id, {
-      name: 'Запрещено',
-      specialtyId: group.specialtyId,
+  })
+
+  it('seeds the BI 4th-year stand without effort minutes and without a monitor', async () => {
+    const repo = createDemoRepository(memoryStorage())
+    const [group] = await repo.listMyGroups(DEMO_USER_ID)
+    expect(group).toMatchObject({
+      name: 'Бизнес-информатика, 4 курс',
+      specialtyName: 'Бизнес-информатика',
       admissionYear: 2023,
-    })).rejects.toThrow()
+      ownerId: DEMO_USER_ID,
+    })
+    const members = await repo.listMembers(group!.id)
+    expect(members).toEqual([expect.objectContaining({ userId: DEMO_USER_ID, role: 'owner' })])
+    const courses = await repo.listCourses(group!.id)
+    expect(courses.length).toBeGreaterThan(5)
+    for (const course of courses) {
+      const assessments = await repo.listAssessments(course.id)
+      expect(assessments.reduce((sum, item) => sum + item.weightBps, 0)).toBe(10000)
+      expect(assessments.every((item) => item.defaultEffortMinutes === null)).toBe(true)
+    }
   })
 })

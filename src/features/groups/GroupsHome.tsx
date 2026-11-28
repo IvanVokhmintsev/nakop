@@ -134,15 +134,20 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
         ) : (
           <ul id="my-groups" tabIndex={-1} className="mt-3 space-y-2">
             {groups.map((group) => (
-              <li key={group.id} className="rounded-md border border-slate-200 px-3 py-2">
-                <Link
-                  className="font-medium underline-offset-2 hover:underline"
-                  to={`/g/${group.id}`}
-                  onClick={() => writeActiveGroupId(group.id)}
-                >
-                  {group.name}
+              <li key={group.id} className="flex flex-col gap-2 rounded-md border border-slate-200 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <Link
+                    className="font-medium underline-offset-2 hover:underline"
+                    to={`/g/${group.id}`}
+                    onClick={() => writeActiveGroupId(group.id)}
+                  >
+                    {group.name}
+                  </Link>
+                  <div className="text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>
+                </div>
+                <Link className={primaryActionClass} to={`/g/${group.id}/planner`}>
+                  Открыть мой план
                 </Link>
-                <div className="text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>
               </li>
             ))}
           </ul>
