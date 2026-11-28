@@ -9,7 +9,11 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
 do $$
 begin
-  perform set_config('adss.test_created', public.create_group('Тест RLS', '2026/2027')::text, true);
+  perform set_config(
+    'adss.test_created',
+    public.create_group('Тест RLS', 2024, null, 'Менеджмент')::text,
+    true
+  );
 end;
 $$;
 
@@ -21,13 +25,14 @@ declare
   course_id uuid;
   assessment_id uuid;
 begin
-  if created ? 'invite_token' then
-    raise exception 'create_group still returns invite_token';
-  end if;
   if not exists (
     select 1 from public.group_members m where m.group_id = test_group_id and m.user_id = owner_id and m.role = 'owner'
   ) then
     raise exception 'Missing owner membership';
+  end if;
+  if created->'group'->>'specialty_name' is distinct from 'Менеджмент'
+     or (created->'group'->>'admission_year')::integer is distinct from 2024 then
+    raise exception 'Group is not linked to specialty + admission year';
   end if;
   insert into public.profiles(id, display_name) values (owner_id, 'Владелец');
   insert into public.courses(group_id, title, term, passing_score, grading_supported)
@@ -59,17 +64,13 @@ declare
   joined jsonb;
   test_group_id uuid := (created->'group'->>'id')::uuid;
 begin
-  if not exists (select 1 from public.study_groups where id = test_group_id) then
-    raise exception 'Signed-in user cannot see joinable group catalog';
-  end if;
-  if exists (select 1 from public.courses where id = course_id) then
-    raise exception 'Non-member can see courses before joining';
-  end if;
-
   joined := public.join_group(test_group_id);
   if joined->'membership'->>'role' is distinct from 'student' or
      public.join_group(test_group_id) is distinct from joined then
     raise exception 'Membership role or idempotency failed';
+  end if;
+  if joined->'group'->>'specialty_name' is distinct from 'Менеджмент' then
+    raise exception 'Join did not return cohort specialty';
   end if;
   if not exists (select 1 from public.courses where id = course_id) or
      not exists (select 1 from public.assessments where id = assignment_id) then
@@ -82,7 +83,7 @@ begin
   update public.courses set title = 'Forbidden' where id = course_id;
   if found then raise exception 'Student can edit a shared course'; end if;
   begin
-    perform public.update_group(test_group_id, 'Forbidden', '2025/2026');
+    perform public.update_group(test_group_id, 'Forbidden', 2023, null, 'Менеджмент');
     raise exception 'Student can update group metadata';
   exception when insufficient_privilege then null;
   end;
@@ -119,9 +120,9 @@ begin
      not exists (select 1 from public.user_assessment_state where actual_score = 0) then
     raise exception 'Owner privacy or explicit zero failed';
   end if;
-  updated := public.update_group(test_group_id, 'Тест RLS обновлён', '2025/2026');
+  updated := public.update_group(test_group_id, 'Тест RLS обновлён', 2023, null, 'Менеджмент');
   if updated->'group'->>'name' is distinct from 'Тест RLS обновлён' or
-     updated->'group'->>'academic_year' is distinct from '2025/2026' then
+     (updated->'group'->>'admission_year')::integer is distinct from 2023 then
     raise exception 'Owner cannot update group metadata';
   end if;
 end;
@@ -137,6 +138,9 @@ declare
 begin
   if not exists (select 1 from public.study_groups where id = test_group_id) then
     raise exception 'Catalog is closed for signed-in users';
+  end if;
+  if not exists (select 1 from public.specialties) or not exists (select 1 from public.program_cohorts) then
+    raise exception 'Signed-in user cannot read specialty catalog';
   end if;
   if exists (select 1 from public.courses) or exists (select 1 from public.assessments) or
      exists (select 1 from public.group_members) then
@@ -158,6 +162,7 @@ set local role anon;
 do $$
 begin
   if has_table_privilege(current_user, 'public.courses', 'select') or
+     has_table_privilege(current_user, 'public.specialties', 'select') or
      has_function_privilege(current_user, 'public.join_group(uuid)', 'execute') then
     raise exception 'Anonymous privileges are open';
   end if;

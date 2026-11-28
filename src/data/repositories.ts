@@ -9,6 +9,7 @@ import type {
   GroupMember,
   GroupRole,
   Profile,
+  Specialty,
   StudyCapacity,
   StudyGroup,
   UserAssessmentState,
@@ -17,7 +18,11 @@ import type {
 
 export interface CreateGroupInput {
   name: string
-  academicYear: string
+  /** Existing specialty id, or omit when creating by name. */
+  specialtyId?: string | null
+  /** Used when specialtyId is empty; upserts specialty by name. */
+  specialtyName?: string | null
+  admissionYear: number
 }
 
 export interface CreateGroupResult {
@@ -57,6 +62,8 @@ export interface UpsertAssessmentInput {
 export interface AdssRepository {
   getProfile(userId: string): Promise<Profile | null>
   upsertProfile(profile: Pick<Profile, 'id' | 'displayName'>): Promise<Profile>
+
+  listSpecialties(): Promise<Specialty[]>
 
   listMyGroups(userId: string): Promise<StudyGroup[]>
   /** Groups the user can join (signed-in catalog; excludes memberships). */
@@ -107,4 +114,8 @@ export type EditorRole = Extract<GroupRole, 'owner' | 'editor'>
 
 export function canEditGroupStructure(role: GroupRole | null | undefined): boolean {
   return role === 'owner' || role === 'editor'
+}
+
+export function formatGroupCohortLabel(group: Pick<StudyGroup, 'specialtyName' | 'admissionYear'>): string {
+  return `${group.specialtyName} · поступление ${group.admissionYear}`
 }

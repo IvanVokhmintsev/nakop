@@ -1,6 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from './repositories'
-import type { Assessment, Course, GroupMember, Profile, StudyCapacity, StudyGroup, UserAssessmentState, UserCourseGoal } from '@/domain/types'
+import type {
+  Assessment,
+  Course,
+  GroupMember,
+  Profile,
+  Specialty,
+  StudyCapacity,
+  StudyGroup,
+  UserAssessmentState,
+  UserCourseGoal,
+} from '@/domain/types'
 import { getSupabase } from '@/lib/supabase'
 import { availableMinutesSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
 import { validateMinutes } from './repository-validation'
@@ -11,12 +21,25 @@ interface ProfileRow {
   created_at: string
 }
 
+interface SpecialtyRow {
+  id: string
+  name: string
+  code: string | null
+}
+
 interface GroupRow {
   id: string
   name: string
-  academic_year: string
+  cohort_id: string
   owner_id: string
   created_at: string
+  specialty_id?: string
+  specialty_name?: string
+  admission_year?: number
+  program_cohorts?: {
+    admission_year: number
+    specialties: { id: string; name: string }
+  } | null
 }
 
 interface MemberRow {
@@ -88,7 +111,9 @@ function checked<T>(result: { data: unknown; error: { message: string; code?: st
       const safeMessages = [
         'Войдите в аккаунт',
         'Группа не найдена',
-        'Выберите учебный год',
+        'Выберите год поступления',
+        'Укажите специальность',
+        'Специальность не найдена',
         'Проверьте введённые данные',
         'Изменять группу может только владелец или редактор',
       ]
@@ -107,9 +132,30 @@ function toProfile(row: ProfileRow): Profile {
   return { id: row.id, displayName: row.display_name, createdAt: row.created_at }
 }
 
-function toGroup(row: GroupRow): StudyGroup {
-  return { id: row.id, name: row.name, academicYear: row.academic_year, ownerId: row.owner_id, createdAt: row.created_at }
+function toSpecialty(row: SpecialtyRow): Specialty {
+  return { id: row.id, name: row.name, code: row.code }
 }
+
+function toGroup(row: GroupRow): StudyGroup {
+  const specialtyId = row.specialty_id ?? row.program_cohorts?.specialties.id
+  const specialtyName = row.specialty_name ?? row.program_cohorts?.specialties.name
+  const admissionYear = row.admission_year ?? row.program_cohorts?.admission_year
+  if (!specialtyId || !specialtyName || admissionYear === undefined) {
+    throw new Error('Не удалось загрузить курс группы')
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    cohortId: row.cohort_id,
+    specialtyId,
+    specialtyName,
+    admissionYear,
+    ownerId: row.owner_id,
+    createdAt: row.created_at,
+  }
+}
+
+const groupSelect = 'id,name,cohort_id,owner_id,created_at,program_cohorts!inner(admission_year,specialties!inner(id,name))'
 
 function toMember(row: MemberRow): GroupMember {
   return { groupId: row.group_id, userId: row.user_id, role: row.role, joinedAt: row.joined_at }
@@ -222,16 +268,21 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       return toProfile(checked<ProfileRow>(await db.from('profiles')
         .upsert({ id: profile.id, display_name: profile.displayName.trim() }).select().single()))
     },
+    async listSpecialties() {
+      return checked<SpecialtyRow[]>(await db.from('specialties').select().order('name').order('id')).map(toSpecialty)
+    },
     async listMyGroups(userId) {
       await requireUser(userId)
       const rows = checked<GroupRow[]>(await db.from('study_groups')
-        .select('*,group_members!inner(user_id)').eq('group_members.user_id', userId).order('created_at'))
+        .select(`${groupSelect},group_members!inner(user_id)`)
+        .eq('group_members.user_id', userId)
+        .order('created_at'))
       return rows.map(toGroup)
     },
     async listJoinableGroups(userId) {
       await requireUser(userId)
       const [allGroups, mine] = await Promise.all([
-        checked<GroupRow[]>(await db.from('study_groups').select().order('name').order('id')),
+        checked<GroupRow[]>(await db.from('study_groups').select(groupSelect).order('name').order('id')),
         checked<{ group_id: string }[]>(await db.from('group_members').select('group_id').eq('user_id', userId)),
       ])
       const memberIds = new Set(mine.map((row) => row.group_id))
@@ -240,7 +291,10 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
     async createGroup(userId, input) {
       await requireUser(userId)
       const result = checked<{ group: GroupRow }>(await db.rpc('create_group', {
-        p_name: input.name, p_academic_year: input.academicYear,
+        p_name: input.name,
+        p_admission_year: input.admissionYear,
+        p_specialty_id: input.specialtyId ?? null,
+        p_specialty_name: input.specialtyName ?? null,
       }))
       return { group: toGroup(result.group) }
     },
@@ -256,7 +310,9 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       const result = checked<{ group: GroupRow }>(await db.rpc('update_group', {
         p_group_id: groupId,
         p_name: input.name,
-        p_academic_year: input.academicYear,
+        p_admission_year: input.admissionYear,
+        p_specialty_id: input.specialtyId ?? null,
+        p_specialty_name: input.specialtyName ?? null,
       }))
       return toGroup(result.group)
     },

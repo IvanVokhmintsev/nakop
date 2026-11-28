@@ -1,33 +1,45 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
-import { academicYearOptions, currentAcademicYear } from '@/domain/academic-year'
-import type { StudyGroup } from '@/domain/types'
+import { formatGroupCohortLabel } from '@/data/repositories'
+import { admissionYearOptions } from '@/domain/admission-year'
+import type { Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
+const NEW_SPECIALTY = '__new__'
 
 export function GroupsHome({ identity }: { identity: AuthIdentity }) {
   const repository = useMemo(() => createRepository(), [])
-  const yearOptions = useMemo(() => academicYearOptions(), [])
+  const yearOptions = useMemo(() => admissionYearOptions(), [])
   const [groups, setGroups] = useState<StudyGroup[] | null>(null)
   const [joinable, setJoinable] = useState<StudyGroup[]>([])
+  const [specialties, setSpecialties] = useState<Specialty[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
-  const [year, setYear] = useState(currentAcademicYear())
+  const [specialtyChoice, setSpecialtyChoice] = useState('')
+  const [specialtyName, setSpecialtyName] = useState('')
+  const [admissionYear, setAdmissionYear] = useState(yearOptions[Math.min(2, yearOptions.length - 1)] ?? new Date().getFullYear())
   const [joinGroupId, setJoinGroupId] = useState('')
 
   async function reload() {
     setError('')
     try {
-      const [mine, catalog] = await Promise.all([
+      const [mine, catalog, specialtyList] = await Promise.all([
         repository.listMyGroups(identity.userId),
         repository.listJoinableGroups(identity.userId),
+        repository.listSpecialties(),
       ])
       setGroups(mine)
       setJoinable(catalog)
+      setSpecialties(specialtyList)
+      setSpecialtyChoice((current) => {
+        if (current === NEW_SPECIALTY) return current
+        if (current && specialtyList.some((item) => item.id === current)) return current
+        return specialtyList[0]?.id ?? NEW_SPECIALTY
+      })
       setJoinGroupId((current) => (catalog.some((group) => group.id === current) ? current : catalog[0]?.id ?? ''))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить группы')
@@ -47,9 +59,12 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
     try {
       await repository.createGroup(identity.userId, {
         name,
-        academicYear: year,
+        admissionYear,
+        specialtyId: specialtyChoice === NEW_SPECIALTY ? null : specialtyChoice,
+        specialtyName: specialtyChoice === NEW_SPECIALTY ? specialtyName : null,
       })
       setName('')
+      setSpecialtyName('')
       await reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось создать группу')
@@ -102,7 +117,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
                 <Link className="font-medium underline-offset-2 hover:underline" to={`/g/${group.id}`}>
                   {group.name}
                 </Link>
-                <div className="text-sm text-slate-600">{group.academicYear}</div>
+                <div className="text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>
               </li>
             ))}
           </ul>
@@ -114,17 +129,42 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
           <h2 className="text-lg font-semibold">Создать группу</h2>
           <input
             className={fieldClass}
-            placeholder="Название"
+            placeholder="Название группы"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
           />
           <label className="block text-sm text-slate-700">
-            Учебный год
+            Специальность
             <select
               className={`${fieldClass} mt-1`}
-              value={year}
-              onChange={(e) => setYear(e.target.value)}
+              value={specialtyChoice}
+              onChange={(e) => setSpecialtyChoice(e.target.value)}
+              required
+            >
+              {specialties.map((specialty) => (
+                <option key={specialty.id} value={specialty.id}>
+                  {specialty.name}
+                </option>
+              ))}
+              <option value={NEW_SPECIALTY}>Новая специальность…</option>
+            </select>
+          </label>
+          {specialtyChoice === NEW_SPECIALTY && (
+            <input
+              className={fieldClass}
+              placeholder="Название специальности"
+              value={specialtyName}
+              onChange={(e) => setSpecialtyName(e.target.value)}
+              required
+            />
+          )}
+          <label className="block text-sm text-slate-700">
+            Год поступления
+            <select
+              className={`${fieldClass} mt-1`}
+              value={admissionYear}
+              onChange={(e) => setAdmissionYear(Number(e.target.value))}
               required
             >
               {yearOptions.map((option) => (
@@ -134,6 +174,9 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
               ))}
             </select>
           </label>
+          <p className="text-xs text-slate-500">
+            Курс группы = специальность + год поступления. Предметы добавляются уже внутри группы.
+          </p>
           <button className={buttonClass} disabled={busy}>
             Создать
           </button>
@@ -154,7 +197,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
               >
                 {joinable.map((group) => (
                   <option key={group.id} value={group.id}>
-                    {group.name} · {group.academicYear}
+                    {group.name} · {formatGroupCohortLabel(group)}
                   </option>
                 ))}
               </select>
