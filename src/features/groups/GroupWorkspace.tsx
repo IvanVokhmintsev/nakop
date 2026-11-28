@@ -6,7 +6,7 @@ import { currentAcademicYear } from '@/domain/academic-year'
 import { admissionYearOptions } from '@/domain/admission-year'
 import type { Course, GroupMember, Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
-import { CourseStructure } from '@/features/courses'
+import { CourseStructure, HseCourseImport } from '@/features/courses'
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
@@ -266,45 +266,63 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         ) : null}
 
         {canEdit && (
-          <form
-            className="grid gap-3 rounded-md border border-dashed border-slate-300 p-4 md:grid-cols-2"
-            onSubmit={(e) => void createCourse(e)}
-          >
-            <h3 className="text-base font-semibold md:col-span-2">Добавить предмет</h3>
-            <input
-              className={fieldClass}
-              placeholder="Название дисциплины"
-              value={courseTitle}
-              onChange={(e) => setCourseTitle(e.target.value)}
-              required
-              disabled={busy}
+          <div className="space-y-4">
+            <form
+              className="grid gap-3 rounded-md border border-dashed border-slate-300 p-4 md:grid-cols-2"
+              onSubmit={(e) => void createCourse(e)}
+            >
+              <h3 className="text-base font-semibold md:col-span-2">Добавить предмет</h3>
+              <input
+                className={fieldClass}
+                placeholder="Название дисциплины"
+                value={courseTitle}
+                onChange={(e) => setCourseTitle(e.target.value)}
+                required
+                disabled={busy}
+              />
+              <input
+                className={fieldClass}
+                placeholder="Период / термин"
+                value={courseTerm}
+                onChange={(e) => setCourseTerm(e.target.value)}
+                required
+                disabled={busy}
+              />
+              <input
+                className={fieldClass}
+                type="number"
+                min={0}
+                max={10}
+                step="any"
+                placeholder="Проходной балл"
+                value={passingScore}
+                onChange={(e) => setPassingScore(e.target.value)}
+                required
+                disabled={busy}
+              />
+              <div className="md:col-span-2">
+                <button className={buttonClass} disabled={busy}>
+                  Создать предмет
+                </button>
+              </div>
+            </form>
+
+            <HseCourseImport
+              repository={repository}
+              userId={identity.userId}
+              groupId={groupId}
+              onImported={(course) => {
+                setCourses((current) => {
+                  const list = current ?? []
+                  if (list.some((item) => item.id === course.id)) return list
+                  return [...list, course].sort(
+                    (a, b) => a.title.localeCompare(b.title, 'ru') || a.id.localeCompare(b.id),
+                  )
+                })
+                setSelectedCourseId(course.id)
+              }}
             />
-            <input
-              className={fieldClass}
-              placeholder="Период / термин"
-              value={courseTerm}
-              onChange={(e) => setCourseTerm(e.target.value)}
-              required
-              disabled={busy}
-            />
-            <input
-              className={fieldClass}
-              type="number"
-              min={0}
-              max={10}
-              step="any"
-              placeholder="Проходной балл"
-              value={passingScore}
-              onChange={(e) => setPassingScore(e.target.value)}
-              required
-              disabled={busy}
-            />
-            <div className="md:col-span-2">
-              <button className={buttonClass} disabled={busy}>
-                Создать предмет
-              </button>
-            </div>
-          </form>
+          </div>
         )}
 
         {selectedCourse && (
