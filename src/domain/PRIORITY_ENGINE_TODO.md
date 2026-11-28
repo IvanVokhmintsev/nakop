@@ -2,8 +2,8 @@
 
 Уже есть кейсы §8.4. Добавить:
 
-- [ ] два обязательных не помещаются → предупреждение
-- [ ] вес/цель/порог меняют level; стабильный порядок при равных данных
-- [ ] unknown effort/deadline/capacity → needsClarification
-- [ ] remainingMinutes=0 не даёт Infinity; graded не планируется
-- [ ] ни одна минута после due_date; sum(day) ≤ capacity; sum(task)=remaining
+- [x] два обязательных не помещаются → предупреждение
+- [x] вес/цель/порог меняют level; стабильный порядок при равных данных
+- [x] unknown effort/deadline/capacity → needsClarification
+- [x] remainingMinutes=0 не даёт Infinity; graded не планируется
+- [x] ни одна минута после due_date; sum(day) ≤ capacity; sum(task)=remaining
