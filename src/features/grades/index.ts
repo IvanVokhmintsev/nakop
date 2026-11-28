@@ -1,2 +1,2 @@
-/** Zone C public exports for grades UI */
-export {}
+export { CourseGrades, type CourseGradesProps } from './CourseGrades'
+export { GradeSummaryPanel } from './GradeSummaryPanel'
