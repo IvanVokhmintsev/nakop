@@ -6,14 +6,9 @@ describe('resolveHomePath', () => {
     expect(resolveHomePath([], 'any')).toBe('/groups')
   })
 
-  it('opens the remembered group when still a member', () => {
-    expect(
-      resolveHomePath([{ id: 'g1' }, { id: 'g2' }], 'g2'),
-    ).toBe('/g/g2')
-  })
-
-  it('falls back to the first group when memory is missing or stale', () => {
-    expect(resolveHomePath([{ id: 'g1' }, { id: 'g2' }], null)).toBe('/g/g1')
-    expect(resolveHomePath([{ id: 'g1' }], 'gone')).toBe('/g/g1')
+  it('opens the unified today calendar when the user has groups', () => {
+    expect(resolveHomePath([{ id: 'g1' }, { id: 'g2' }], 'g2')).toBe('/today')
+    expect(resolveHomePath([{ id: 'g1' }], null)).toBe('/today')
+    expect(resolveHomePath([{ id: 'g1' }], 'gone')).toBe('/today')
   })
 })

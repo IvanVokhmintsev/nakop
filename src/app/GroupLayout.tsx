@@ -41,8 +41,11 @@ export function GroupLayout({ identity }: { identity: AuthIdentity }) {
             </p>
           </div>
           <nav aria-label="Разделы приложения" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-            <NavLink to={base} className={linkClass} end>
+            <NavLink to="/today" className={linkClass}>
               Сегодня
+            </NavLink>
+            <NavLink to={base} className={linkClass} end>
+              Группа
             </NavLink>
             <NavLink to={`${base}/courses`} className={linkClass}>
               Курсы

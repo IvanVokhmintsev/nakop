@@ -314,6 +314,10 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       }))
       return { group: toGroup(result.group), membership: toMember(result.membership) }
     },
+    async leaveGroup(userId, groupId) {
+      await requireUser(userId)
+      checked(await db.rpc('leave_group', { p_group_id: groupId }))
+    },
     async updateGroup(userId, groupId, input) {
       await requireUser(userId)
       const result = checked<{ group: GroupRow }>(await db.rpc('update_group', {

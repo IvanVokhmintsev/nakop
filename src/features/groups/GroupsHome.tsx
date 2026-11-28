@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { primaryActionClass } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
+import { AppChrome } from '@/app/AppChrome'
 import { createRepository } from '@/data/create-repository'
 import { formatGroupCohortLabel } from '@/data/repositories'
 import { admissionYearOptions } from '@/domain/admission-year'
 import type { Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
-import { writeActiveGroupId } from '@/lib/active-group'
+import { clearActiveGroupId, readActiveGroupId, writeActiveGroupId } from '@/lib/active-group'
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
+const leaveButtonClass =
+  'rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50'
 const NEW_SPECIALTY = '__new__'
 
 export function GroupsHome({ identity }: { identity: AuthIdentity }) {
@@ -90,13 +93,34 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
     }
   }
 
+  async function leaveGroup(groupId: string, groupName: string) {
+    if (!window.confirm(`Выйти из группы «${groupName}»? Личные оценки по её курсам останутся у вас.`)) {
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await repository.leaveGroup(identity.userId, groupId)
+      if (readActiveGroupId() === groupId) clearActiveGroupId()
+      await reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось выйти из группы')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
+    <div className="min-h-screen">
+      <AppChrome
+        identity={identity}
+        active="groups"
+        activeGroupId={groups?.[0] ? readActiveGroupId() ?? groups[0].id : null}
+      />
     <main className="mx-auto max-w-3xl px-4 py-8">
-      <p className="text-sm font-medium tracking-wide text-slate-500">ADSS · меню</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">Группы</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">Группы</h1>
       <p className="mt-2 text-slate-600">
-        Смена активной группы, создание и вступление. Ближайшие дедлайны — на экране «Сегодня»
-        после выбора группы.
+        Создание, вступление и выход. Дедлайны всех групп собраны на экране «Сегодня».
       </p>
       <p className="mt-1 text-sm text-slate-500">
         Режим: {identity.mode === 'supabase' ? 'Supabase' : 'локальное демо'}
@@ -104,10 +128,8 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
 
       {groups && !error && (
         <div className="mt-4">
-          {groups.length === 1 ? (
-            <Link className={primaryActionClass} to={`/g/${groups[0]!.id}`}>Открыть «Сегодня»</Link>
-          ) : groups.length > 1 ? (
-            <a className={primaryActionClass} href="#my-groups">Выбрать учебную группу</a>
+          {groups.length > 0 ? (
+            <Link className={primaryActionClass} to="/today">Открыть общий календарь</Link>
           ) : joinable.length > 0 ? (
             <a className={primaryActionClass} href="#join-group">Выбрать группу для вступления</a>
           ) : (
@@ -124,7 +146,9 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
 
       <section className="mt-8">
         <h2 className="text-lg font-semibold">Мои группы</h2>
-        <p className="mt-1 text-sm text-slate-600">Выберите группу, чтобы открыть ближайшие дедлайны.</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Откройте группу для курсов и плана или выйдите, если группа больше не нужна.
+        </p>
         {groups === null ? (
           <p role="status" className="mt-2 text-slate-600">
             Загрузка…
@@ -145,9 +169,19 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
                   </Link>
                   <div className="text-sm text-slate-600">{formatGroupCohortLabel(group)}</div>
                 </div>
-                <Link className={primaryActionClass} to={`/g/${group.id}/planner`}>
-                  Открыть мой план
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  <Link className={primaryActionClass} to={`/g/${group.id}`}>
+                    Открыть
+                  </Link>
+                  <button
+                    type="button"
+                    className={leaveButtonClass}
+                    disabled={busy}
+                    onClick={() => void leaveGroup(group.id, group.name)}
+                  >
+                    Выйти из группы
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -241,5 +275,6 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
         </form>
       </section>
     </main>
+    </div>
   )
 }

@@ -308,6 +308,30 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         return { group, membership }
       })
     },
+    async leaveGroup(userId, groupId) {
+      requireUserId(userId)
+      change((data) => {
+        const membership = memberOf(data, groupId, userId)
+        if (!membership) throw new Error('Вы не состоите в этой группе')
+        const remaining = data.members.filter(
+          (member) => member.groupId === groupId && member.userId !== userId,
+        )
+        data.members = data.members.filter(
+          (member) => !(member.groupId === groupId && member.userId === userId),
+        )
+        if (membership.role === 'owner' && remaining.length > 0) {
+          const hasOwner = remaining.some((member) => member.role === 'owner')
+          if (!hasOwner) {
+            const successor = remaining
+              .slice()
+              .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt) || a.userId.localeCompare(b.userId))[0]!
+            successor.role = 'owner'
+            const group = requireRecord(data.groups.find((item) => item.id === groupId))
+            group.ownerId = successor.userId
+          }
+        }
+      })
+    },
     async updateGroup(userId, targetGroupId, input) {
       requireUserId(userId)
       const name = requiredText(input.name, 120)

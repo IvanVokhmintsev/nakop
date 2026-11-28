@@ -105,10 +105,10 @@ describe('loadDashboardData', () => {
 describe('selectUpcomingDeadlines', () => {
   it('keeps the earliest open deadline first and drops dates before today', () => {
     const result = selectUpcomingDeadlines([
-      { assessmentId: 'late', courseId: 'c', courseTitle: 'Философия', title: 'Зачёт', dueDate: '2026-12-11' },
-      { assessmentId: 'past', courseId: 'c', courseTitle: 'Философия', title: 'Старое', dueDate: '2026-10-01' },
-      { assessmentId: 'b', courseId: 'c', courseTitle: 'Право', title: 'Эссе', dueDate: '2026-12-04' },
-      { assessmentId: 'a', courseId: 'c', courseTitle: 'Право', title: 'Доклад', dueDate: '2026-12-04' },
+      { assessmentId: 'late', courseId: 'c', courseTitle: 'Философия', title: 'Зачёт', dueDate: '2026-12-11', groupId: 'g', groupName: 'Группа' },
+      { assessmentId: 'past', courseId: 'c', courseTitle: 'Философия', title: 'Старое', dueDate: '2026-10-01', groupId: 'g', groupName: 'Группа' },
+      { assessmentId: 'b', courseId: 'c', courseTitle: 'Право', title: 'Эссе', dueDate: '2026-12-04', groupId: 'g', groupName: 'Группа' },
+      { assessmentId: 'a', courseId: 'c', courseTitle: 'Право', title: 'Доклад', dueDate: '2026-12-04', groupId: 'g', groupName: 'Группа' },
     ], '2026-11-28')
 
     expect(result.nearest).toMatchObject({ assessmentId: 'a', title: 'Доклад' })

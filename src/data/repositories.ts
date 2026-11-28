@@ -76,6 +76,8 @@ export interface AdssRepository {
   listJoinableGroups(userId: string): Promise<StudyGroup[]>
   createGroup(userId: string, input: CreateGroupInput): Promise<CreateGroupResult>
   joinGroup(userId: string, groupId: string): Promise<JoinGroupResult>
+  /** Leave a group. If the sole owner leaves and others remain, ownership is transferred. */
+  leaveGroup(userId: string, groupId: string): Promise<void>
   updateGroup(userId: string, groupId: string, input: CreateGroupInput): Promise<StudyGroup>
   getMembership(groupId: string, userId: string): Promise<GroupMember | null>
   listMembers(groupId: string): Promise<GroupMember[]>

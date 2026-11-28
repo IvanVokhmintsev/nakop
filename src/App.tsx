@@ -9,6 +9,7 @@ import { HomeRedirect } from '@/pages/HomeRedirect'
 import { NakopCoursePage } from '@/pages/NakopCoursePage'
 import { NakopPage } from '@/pages/NakopPage'
 import { PlannerPage } from '@/pages/PlannerPage'
+import { TodayPage } from '@/pages/TodayPage'
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<HomeRedirect identity={identity} />} />
                 <Route path="/login" element={<HomeRedirect identity={identity} />} />
+                <Route path="/today" element={<TodayPage identity={identity} />} />
                 <Route path="/groups" element={<GroupsHome identity={identity} />} />
                 <Route path="/g/:groupId" element={<GroupLayout identity={identity} />}>
                   <Route index element={<DashboardPage identity={identity} />} />
