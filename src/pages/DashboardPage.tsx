@@ -102,14 +102,22 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               {data.group.specialtyName} · поступление {data.group.admissionYear} · план только для
               этой группы
             </p>
-            {nextStep && <div className="pt-3">
-              {nextStep.href ? (
-                <Link to={nextStep.href} className={primaryActionClass}>{nextStep.label}</Link>
-              ) : (
-                <button type="button" className={primaryActionClass}
-                  onClick={() => document.getElementById('today-minutes')?.focus()}>{nextStep.label}</button>
-              )}
-            </div>}
+            <p className="text-sm text-slate-600">
+              Названия дисциплин — с сайта программы. Веса и сроки синтетические.
+            </p>
+            <div className="flex flex-col gap-2 pt-3 sm:flex-row sm:flex-wrap">
+              <Link className={primaryActionClass} to={`/g/${groupId}/planner`}>
+                Открыть мой план
+              </Link>
+              {nextStep ? (
+                nextStep.href ? (
+                  <Link to={nextStep.href} className={primaryActionClass}>{nextStep.label}</Link>
+                ) : (
+                  <button type="button" className={primaryActionClass}
+                    onClick={() => document.getElementById('today-minutes')?.focus()}>{nextStep.label}</button>
+                )
+              ) : null}
+            </div>
           </header>
 
           <section

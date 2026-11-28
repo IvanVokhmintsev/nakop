@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { BI4_GRADE_COURSE_KEY } from '@/data/bi4-demo-seed'
 import { createDemoRepository, DEMO_USER_ID } from '@/data/demo-repository'
 import { CourseGrades } from './CourseGrades'
 
@@ -11,7 +12,8 @@ afterEach(cleanup)
 async function setup() {
   const repository = createDemoRepository()
   const [group] = await repository.listMyGroups(DEMO_USER_ID)
-  const [course] = await repository.listCourses(group!.id)
+  const courses = await repository.listCourses(group!.id)
+  const course = courses.find((item) => item.courseKey === BI4_GRADE_COURSE_KEY)
   const onSaved = vi.fn()
   const props = { repository, course: course!, userId: DEMO_USER_ID, onSaved }
   return { ...render(createElement(CourseGrades, props)), ...props }

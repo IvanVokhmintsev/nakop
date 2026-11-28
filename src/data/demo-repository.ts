@@ -13,15 +13,24 @@ import type {
   UserCourseGoal,
 } from '@/domain/types'
 import { assessmentStatusSchema, availableMinutesSchema, httpUrlSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
+import {
+  BI4_ADMISSION_YEAR,
+  BI4_COHORT_ID,
+  BI4_COURSES,
+  BI4_GRADING_NOTE,
+  BI4_GROUP_ID,
+  BI4_GROUP_NAME,
+  BI4_SOURCE_NOTE,
+  BI4_SPECIALTY_CODE,
+  BI4_SPECIALTY_ID,
+  BI4_SPECIALTY_NAME,
+  BI4_TERM,
+} from './bi4-demo-seed'
 import type { AdssRepository, CreateGroupInput } from './repositories'
 import { validateMinutes } from './repository-validation'
 
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001'
-const specialtyId = '00000000-0000-4000-8000-000000000010'
-const cohortId = '00000000-0000-4000-8000-000000000011'
-const groupId = '00000000-0000-4000-8000-000000000002'
-const courseId = '00000000-0000-4000-8000-000000000003'
-const storageKey = 'adss-demo-v7'
+const storageKey = 'adss-demo-v8'
 
 interface DemoData {
   profiles: Record<string, Profile>
@@ -37,65 +46,55 @@ interface DemoData {
 }
 
 function initialData(): DemoData {
-  const createdAt = new Date().toISOString()
+  const createdAt = '2026-09-01T00:00:00.000Z'
   const audit = { updatedBy: DEMO_USER_ID, updatedAt: createdAt }
-  const source = { sourceNote: 'Синтетические демо-данные', sourceUrl: null }
   return {
     profiles: {
       [DEMO_USER_ID]: { id: DEMO_USER_ID, displayName: 'Демо-студент', createdAt },
     },
-    specialties: [{ id: specialtyId, name: 'Менеджмент (демо)', code: 'DEMO-MGT' }],
-    cohorts: [{ id: cohortId, specialtyId, admissionYear: 2024 }],
+    specialties: [{ id: BI4_SPECIALTY_ID, name: BI4_SPECIALTY_NAME, code: BI4_SPECIALTY_CODE }],
+    cohorts: [{ id: BI4_COHORT_ID, specialtyId: BI4_SPECIALTY_ID, admissionYear: BI4_ADMISSION_YEAR }],
     groups: [{
-      id: groupId,
-      name: 'Демо ВШБ',
-      cohortId,
-      specialtyId,
-      specialtyName: 'Менеджмент (демо)',
-      admissionYear: 2024,
+      id: BI4_GROUP_ID,
+      name: BI4_GROUP_NAME,
+      cohortId: BI4_COHORT_ID,
+      specialtyId: BI4_SPECIALTY_ID,
+      specialtyName: BI4_SPECIALTY_NAME,
+      admissionYear: BI4_ADMISSION_YEAR,
       ownerId: DEMO_USER_ID,
       createdAt,
     }],
-    members: [{ groupId, userId: DEMO_USER_ID, role: 'owner', joinedAt: createdAt }],
-    courses: [{
-      id: courseId, groupId, title: 'Демо: анализ данных', courseKey: 'demo-data-analysis',
-      term: '2026/2027', modules: [1, 2], teacherName: null, passingScore: 4, gradingSupported: true,
-      gradingNote: null, ...source, ...audit,
-    }],
-    assessments: [
-      {
-        title: 'Контрольная',
-        weightBps: 3000,
-        defaultEffortMinutes: 60,
-        blockingMinScore: null,
-        dueDate: '2026-11-30',
-        module: 1,
-      },
-      {
-        title: 'Проект',
-        weightBps: 3000,
-        defaultEffortMinutes: 180,
-        blockingMinScore: null,
-        dueDate: '2026-12-05',
-        module: 2,
-      },
-      {
-        title: 'Экзамен',
-        weightBps: 4000,
-        defaultEffortMinutes: 120,
-        blockingMinScore: 4,
-        dueDate: '2026-12-20',
-        module: 2,
-      },
-    ].map((assessment, index) => ({
-      id: `00000000-0000-4000-8000-00000000000${index + 4}`,
-      courseId,
-      parentId: null,
-      isRequired: true,
-      ...assessment,
-      ...source,
+    members: [{ groupId: BI4_GROUP_ID, userId: DEMO_USER_ID, role: 'owner', joinedAt: createdAt }],
+    courses: BI4_COURSES.map((course) => ({
+      id: course.id,
+      groupId: BI4_GROUP_ID,
+      title: course.title,
+      courseKey: course.courseKey,
+      term: BI4_TERM,
+      modules: course.modules,
+      teacherName: null,
+      passingScore: 4,
+      gradingSupported: true,
+      gradingNote: BI4_GRADING_NOTE,
+      sourceNote: BI4_SOURCE_NOTE,
+      sourceUrl: course.sourceUrl,
       ...audit,
     })),
+    assessments: BI4_COURSES.flatMap((course) => course.assessments.map((assessment) => ({
+      id: assessment.id,
+      courseId: course.id,
+      parentId: null,
+      title: assessment.title,
+      weightBps: assessment.weightBps,
+      dueDate: assessment.dueDate,
+      module: assessment.module,
+      isRequired: true,
+      blockingMinScore: assessment.blockingMinScore,
+      defaultEffortMinutes: null,
+      sourceNote: BI4_SOURCE_NOTE,
+      sourceUrl: course.sourceUrl,
+      ...audit,
+    }))),
     goals: [],
     states: [],
     capacity: [],
@@ -301,7 +300,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
           data.members.push({
             groupId: group.id,
             userId,
-            role: 'student',
+            role: 'editor',
             joinedAt: new Date().toISOString(),
           })
         }
