@@ -91,6 +91,7 @@ function CourseStructureView({
   const [assessments, setAssessments] = useState<Assessment[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [writeMessage, setWriteMessage] = useState('')
   const [draft, setDraft] = useState(emptyAssessmentDraft)
   const [courseForm, setCourseForm] = useState({
     title: course.title,
@@ -120,6 +121,7 @@ function CourseStructureView({
   async function saveCourse(event: FormEvent) {
     event.preventDefault()
     if (!canEdit) return
+    setWriteMessage('')
     setBusy(true)
     setError('')
     try {
@@ -135,6 +137,7 @@ function CourseStructureView({
         sourceUrl: courseForm.sourceUrl.trim() || null,
       }
       const updated = await repository.updateCourse(userId, course.id, patch)
+      setWriteMessage('Курс сохранён')
       onCourseUpdated?.(updated)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить курс')
@@ -146,10 +149,12 @@ function CourseStructureView({
   async function addAssessment(event: FormEvent) {
     event.preventDefault()
     if (!canEdit) return
+    setWriteMessage('')
     setBusy(true)
     setError('')
     try {
       await repository.createAssessment(userId, draftToAssessmentInput(course.id, draft))
+      setWriteMessage('Работа добавлена')
       setDraft(emptyAssessmentDraft())
       await reload()
     } catch (err) {
@@ -161,6 +166,7 @@ function CourseStructureView({
 
   async function saveAssessment(assessment: Assessment, patch: Partial<UpsertAssessmentInput>) {
     if (!canEdit) return
+    setWriteMessage('')
     setBusy(true)
     setError('')
     try {
@@ -181,7 +187,7 @@ function CourseStructureView({
   return (
     <section className="space-y-6" aria-label={`Курс ${course.title}`}>
       <header className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">{course.title}</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{canEdit ? 'Задания и настройки курса' : 'Правила оценивания'}</h2>
         <p className="text-sm text-slate-600">
           Общая структура курса · {formatModulesLabel(course.modules)}
           {sourceUpdated ? ` · обновлено ${sourceUpdated}` : null}
@@ -197,104 +203,13 @@ function CourseStructureView({
         </p>
       </header>
 
+      {writeMessage && <p role="status" className="text-sm text-emerald-800">{writeMessage}</p>}
       {error && (
         <p role="alert" className="text-red-700">
           {error}
         </p>
       )}
 
-      <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => void saveCourse(e)}>
-        <label className={labelClass}>
-          Название
-          <input
-            className={fieldClass}
-            value={courseForm.title}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, title: e.target.value }))}
-            required
-          />
-        </label>
-        <label className={labelClass}>
-          Период
-          <input
-            className={fieldClass}
-            value={courseForm.term}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, term: e.target.value }))}
-            required
-          />
-        </label>
-        <label className={labelClass}>
-          Модули (1–4, через запятую)
-          <input
-            className={fieldClass}
-            value={courseForm.modules}
-            placeholder="1, 2"
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, modules: e.target.value }))}
-          />
-        </label>
-        <label className={labelClass}>
-          Преподаватель
-          <input
-            className={fieldClass}
-            value={courseForm.teacherName}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, teacherName: e.target.value }))}
-          />
-        </label>
-        <label className={labelClass}>
-          Проходной балл (0–10)
-          <input
-            className={fieldClass}
-            type="number"
-            min={0}
-            max={10}
-            step="any"
-            value={courseForm.passingScore}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, passingScore: e.target.value }))}
-            required
-          />
-        </label>
-        <label className={`${labelClass} md:col-span-2`}>
-          Заметка о правилах
-          <textarea
-            className={fieldClass}
-            rows={2}
-            value={courseForm.gradingNote}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, gradingNote: e.target.value }))}
-          />
-        </label>
-        <label className={labelClass}>
-          Источник (заметка)
-          <input
-            className={fieldClass}
-            value={courseForm.sourceNote}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, sourceNote: e.target.value }))}
-          />
-        </label>
-        <label className={labelClass}>
-          Источник (URL)
-          <input
-            className={fieldClass}
-            type="url"
-            placeholder="https://"
-            value={courseForm.sourceUrl}
-            disabled={!canEdit || busy}
-            onChange={(e) => setCourseForm((c) => ({ ...c, sourceUrl: e.target.value }))}
-          />
-        </label>
-        {canEdit && (
-          <div className="md:col-span-2">
-            <button className={buttonClass} disabled={busy}>
-              Сохранить курс
-            </button>
-          </div>
-        )}
-      </form>
 
       <div className="space-y-3">
         <h3 className="text-lg font-semibold">Элементы контроля</h3>
@@ -341,96 +256,196 @@ function CourseStructureView({
       </div>
 
       {canEdit && (
-        <form className="grid gap-3 rounded-md border border-slate-200 p-4 md:grid-cols-2" onSubmit={(e) => void addAssessment(e)}>
-          <h3 className="text-base font-semibold md:col-span-2">Добавить элемент</h3>
+        <details className="rounded-md border border-slate-300 bg-white p-3">
+          <summary className="cursor-pointer font-semibold">Добавить работу</summary>
+          <form className="grid gap-3 rounded-md border border-slate-200 p-4 md:grid-cols-2" onSubmit={(e) => void addAssessment(e)}>
+            <label className={labelClass}>
+              Название
+              <input
+                className={fieldClass}
+                value={draft.title}
+                disabled={busy}
+                onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                required
+              />
+            </label>
+            <label className={labelClass}>
+              Вес, %
+              <input
+                className={fieldClass}
+                type="number"
+                min={0}
+                max={100}
+                step="any"
+                value={draft.weightPercent}
+                disabled={busy}
+                onChange={(e) => setDraft((d) => ({ ...d, weightPercent: e.target.value }))}
+                required
+              />
+            </label>
+            <label className={labelClass}>
+              Срок (ГГГГ-ММ-ДД)
+              <input
+                className={fieldClass}
+                type="date"
+                value={draft.dueDate}
+                disabled={busy}
+                onChange={(e) => setDraft((d) => ({ ...d, dueDate: e.target.value }))}
+              />
+            </label>
+            <label className={labelClass}>
+              Трудозатраты, мин
+              <input
+                className={fieldClass}
+                type="number"
+                min={0}
+                step={1}
+                value={draft.defaultEffortMinutes}
+                disabled={busy}
+                onChange={(e) => setDraft((d) => ({ ...d, defaultEffortMinutes: e.target.value }))}
+              />
+            </label>
+            <details className="md:col-span-2">
+              <summary className="cursor-pointer py-2">Модуль, требования и источники</summary>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className={labelClass}>
+                  Модуль (1–4, пусто = текущий/непрерывный)
+                  <input
+                    className={fieldClass}
+                    type="number"
+                    min={1}
+                    max={4}
+                    step={1}
+                    value={draft.module}
+                    disabled={busy}
+                    onChange={(e) => setDraft((d) => ({ ...d, module: e.target.value }))}
+                  />
+                </label>
+                <label className={labelClass}>
+                  Блокирующий минимум
+                  <input
+                    className={fieldClass}
+                    type="number"
+                    min={0}
+                    max={10}
+                    step="any"
+                    value={draft.blockingMinScore}
+                    disabled={busy}
+                    onChange={(e) => setDraft((d) => ({ ...d, blockingMinScore: e.target.value }))}
+                  />
+                </label>
+                <label className={`${labelClass} flex items-center gap-2 pt-6`}>
+                  <input
+                    type="checkbox"
+                    checked={draft.isRequired}
+                    disabled={busy}
+                    onChange={(e) => setDraft((d) => ({ ...d, isRequired: e.target.checked }))}
+                  />
+                  Обязательный элемент
+                </label>
+                <label className={labelClass}>
+                  Источник (заметка)
+                  <input
+                    className={fieldClass}
+                    value={draft.sourceNote}
+                    disabled={busy}
+                    onChange={(e) => setDraft((d) => ({ ...d, sourceNote: e.target.value }))}
+                  />
+                </label>
+                <label className={labelClass}>
+                  Источник (URL)
+                  <input
+                    className={fieldClass}
+                    type="url"
+                    value={draft.sourceUrl}
+                    disabled={busy}
+                    onChange={(e) => setDraft((d) => ({ ...d, sourceUrl: e.target.value }))}
+                  />
+                </label>
+              </div>
+            </details>
+            <div className="md:col-span-2">
+              <button className={buttonClass} disabled={busy}>
+                Добавить
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
+
+      <details className="border-t border-slate-200 pt-3">
+        <summary className="cursor-pointer py-2 font-medium">Параметры и источники курса</summary>
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => void saveCourse(e)}>
           <label className={labelClass}>
             Название
             <input
               className={fieldClass}
-              value={draft.title}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+              value={courseForm.title}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, title: e.target.value }))}
               required
             />
           </label>
           <label className={labelClass}>
-            Вес, %
+            Период
             <input
               className={fieldClass}
-              type="number"
-              min={0}
-              max={100}
-              step="any"
-              value={draft.weightPercent}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, weightPercent: e.target.value }))}
+              value={courseForm.term}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, term: e.target.value }))}
               required
             />
           </label>
           <label className={labelClass}>
-            Срок (ГГГГ-ММ-ДД)
+            Модули (1–4, через запятую)
             <input
               className={fieldClass}
-              type="date"
-              value={draft.dueDate}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, dueDate: e.target.value }))}
+              value={courseForm.modules}
+              placeholder="1, 2"
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, modules: e.target.value }))}
             />
           </label>
           <label className={labelClass}>
-            Модуль (1–4, пусто = текущий/непрерывный)
+            Преподаватель
             <input
               className={fieldClass}
-              type="number"
-              min={1}
-              max={4}
-              step={1}
-              value={draft.module}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, module: e.target.value }))}
+              value={courseForm.teacherName}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, teacherName: e.target.value }))}
             />
           </label>
           <label className={labelClass}>
-            Блокирующий минимум
+            Проходной балл (0–10)
             <input
               className={fieldClass}
               type="number"
               min={0}
               max={10}
               step="any"
-              value={draft.blockingMinScore}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, blockingMinScore: e.target.value }))}
+              value={courseForm.passingScore}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, passingScore: e.target.value }))}
+              required
             />
           </label>
-          <label className={labelClass}>
-            Трудозатраты, мин
-            <input
+          <label className={`${labelClass} md:col-span-2`}>
+            Заметка о правилах
+            <textarea
               className={fieldClass}
-              type="number"
-              min={0}
-              step={1}
-              value={draft.defaultEffortMinutes}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, defaultEffortMinutes: e.target.value }))}
+              rows={2}
+              value={courseForm.gradingNote}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, gradingNote: e.target.value }))}
             />
-          </label>
-          <label className={`${labelClass} flex items-center gap-2 pt-6`}>
-            <input
-              type="checkbox"
-              checked={draft.isRequired}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, isRequired: e.target.checked }))}
-            />
-            Обязательный элемент
           </label>
           <label className={labelClass}>
             Источник (заметка)
             <input
               className={fieldClass}
-              value={draft.sourceNote}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, sourceNote: e.target.value }))}
+              value={courseForm.sourceNote}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, sourceNote: e.target.value }))}
             />
           </label>
           <label className={labelClass}>
@@ -438,22 +453,21 @@ function CourseStructureView({
             <input
               className={fieldClass}
               type="url"
-              value={draft.sourceUrl}
-              disabled={busy}
-              onChange={(e) => setDraft((d) => ({ ...d, sourceUrl: e.target.value }))}
+              placeholder="https://"
+              value={courseForm.sourceUrl}
+              disabled={!canEdit || busy}
+              onChange={(e) => setCourseForm((c) => ({ ...c, sourceUrl: e.target.value }))}
             />
           </label>
-          <div className="md:col-span-2">
-            <button className={buttonClass} disabled={busy}>
-              Добавить
-            </button>
-          </div>
+          {canEdit && (
+            <div className="md:col-span-2">
+              <button className={buttonClass} disabled={busy}>
+                Сохранить курс
+              </button>
+            </div>
+          )}
         </form>
-      )}
-
-      {!canEdit && (
-        <p className="text-sm text-slate-600">Структура курса доступна только для просмотра (роль student).</p>
-      )}
+      </details>
     </section>
   )
 }
