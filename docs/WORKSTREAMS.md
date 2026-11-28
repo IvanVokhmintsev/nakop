@@ -8,15 +8,17 @@
 
 ## Команда из 3 + ИИ-агенты
 
-Роли A/B/C уже в `main`. Дальше параллельно: **D** (в работе) + **E** (свободно).
+Роли A/B/C/E уже в `main`. Открыт только **D** (Planner, PR #5 · @voaad).
 
 | Человек | Стартовая зона | PR / ветка |
 |---|---|---|
 | 1 — интегратор | contracts, миграции, ревью, merge queue | отдельный contract-PR при необходимости |
 | 2 | **D** Planner | PR #5 |
-| 3 | **E** Dashboard | PR #6 |
+| 3 | — | E смержен (#6); свободных workstream-PR нет |
 
 Auto-merge: владелец один раз `./scripts/enable-agent-automation.sh`; дальше ready PR на `cursor/*` + зелёный CI → workflow `Queue auto-merge` (`docs/GITHUB_AUTO_MERGE.md`).
+
+После merge D: подключить `Planner` из `@/features/planner` в `src/pages/PlannerPage.tsx` (сейчас empty-заглушка).
 
 | Роль | PR | Ветка | Зона |
 |---|---|---|---|
@@ -24,7 +26,7 @@ Auto-merge: владелец один раз `./scripts/enable-agent-automation.
 | B — Groups/Courses | #3 (merged) | `cursor/role-b-groups-courses-0cf0` | `src/features/groups`, `src/features/courses` |
 | C — Grades | #4 (merged) | `cursor/role-c-grades-0cf0` | `src/domain/grade-engine*`, `src/features/grades` |
 | D — Planner | #5 | `cursor/role-d-planner-0cf0` | `src/domain/priority-engine*`, `scheduling*`, `src/features/planner` |
-| E — Dashboard/UX | #6 | `cursor/role-e-dashboard-0cf0` | `src/pages`, `src/app`, `src/components` |
+| E — Dashboard/UX | #6 (merged) | `cursor/role-e-dashboard-0cf0` | `src/pages`, `src/app`, `src/components` |
 
 ## Промпт для Cursor Cloud Agent
 
