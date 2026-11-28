@@ -87,8 +87,10 @@ function checked<T>(result: { data: unknown; error: { message: string; code?: st
     if (result.error.code === '22023' || result.error.code === '42501') {
       const safeMessages = [
         'Войдите в аккаунт',
-        'Приглашение недействительно или истекло',
-        'Приглашение может обновить только владелец группы',
+        'Группа не найдена',
+        'Выберите учебный год',
+        'Проверьте введённые данные',
+        'Изменять группу может только владелец или редактор',
       ]
       throw new Error(safeMessages.includes(result.error.message) ? result.error.message : 'Нет доступа для этой операции')
     }
@@ -226,23 +228,37 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
         .select('*,group_members!inner(user_id)').eq('group_members.user_id', userId).order('created_at'))
       return rows.map(toGroup)
     },
+    async listJoinableGroups(userId) {
+      await requireUser(userId)
+      const [allGroups, mine] = await Promise.all([
+        checked<GroupRow[]>(await db.from('study_groups').select().order('name').order('id')),
+        checked<{ group_id: string }[]>(await db.from('group_members').select('group_id').eq('user_id', userId)),
+      ])
+      const memberIds = new Set(mine.map((row) => row.group_id))
+      return allGroups.filter((row) => !memberIds.has(row.id)).map(toGroup)
+    },
     async createGroup(userId, input) {
       await requireUser(userId)
-      const result = checked<{ group: GroupRow; invite_token: string }>(await db.rpc('create_group', {
+      const result = checked<{ group: GroupRow }>(await db.rpc('create_group', {
         p_name: input.name, p_academic_year: input.academicYear,
       }))
-      return { group: toGroup(result.group), inviteToken: result.invite_token }
+      return { group: toGroup(result.group) }
     },
-    async joinGroup(userId, inviteToken) {
+    async joinGroup(userId, groupId) {
       await requireUser(userId)
       const result = checked<{ group: GroupRow; membership: MemberRow }>(await db.rpc('join_group', {
-        p_invite_token: inviteToken,
+        p_group_id: groupId,
       }))
       return { group: toGroup(result.group), membership: toMember(result.membership) }
     },
-    async rotateInvite(ownerId, groupId) {
-      await requireUser(ownerId)
-      return { inviteToken: checked<string>(await db.rpc('rotate_invite', { p_group_id: groupId })) }
+    async updateGroup(userId, groupId, input) {
+      await requireUser(userId)
+      const result = checked<{ group: GroupRow }>(await db.rpc('update_group', {
+        p_group_id: groupId,
+        p_name: input.name,
+        p_academic_year: input.academicYear,
+      }))
+      return toGroup(result.group)
     },
     async getMembership(groupId, userId) {
       const row = checked<MemberRow | null>(await db.from('group_members')

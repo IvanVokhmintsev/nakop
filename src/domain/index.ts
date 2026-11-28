@@ -1,5 +1,6 @@
 export * from './types'
 export * from './validation'
+export * from './academic-year'
 export * from './grade-engine'
 export * from './priority-engine'
 export * from './scheduling'

@@ -8,7 +8,7 @@
 
 ## Делать
 
-- [x] UC-01: список групп, создание, приглашение, вступление (через repo API)
+- [x] UC-01: список групп, создание, открытое вступление, правка метаданных (через repo API)
 - [x] UC-02: курсы и assessments, сумма весов, source note/url, unsupported flag
 - [x] Редакторский UI только для owner/editor; student — read-only структура
 - [x] Хуки/компоненты только в `src/features/groups` и `src/features/courses`

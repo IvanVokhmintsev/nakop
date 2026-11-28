@@ -9,7 +9,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
 do $$
 begin
-  perform set_config('adss.test_created', public.create_group('Тест RLS', '2026-2027')::text, true);
+  perform set_config('adss.test_created', public.create_group('Тест RLS', '2026/2027')::text, true);
 end;
 $$;
 
@@ -21,6 +21,9 @@ declare
   course_id uuid;
   assessment_id uuid;
 begin
+  if created ? 'invite_token' then
+    raise exception 'create_group still returns invite_token';
+  end if;
   if not exists (
     select 1 from public.group_members m where m.group_id = test_group_id and m.user_id = owner_id and m.role = 'owner'
   ) then
@@ -28,7 +31,7 @@ begin
   end if;
   insert into public.profiles(id, display_name) values (owner_id, 'Владелец');
   insert into public.courses(group_id, title, term, passing_score, grading_supported)
-    values (test_group_id, 'RLS курс', '2026-2027', 4, true) returning id into course_id;
+    values (test_group_id, 'RLS курс', '2026/2027', 4, true) returning id into course_id;
   insert into public.assessments(course_id, title, weight_bps, is_required)
     values (course_id, 'Задание', 10000, true) returning id into assessment_id;
   insert into public.user_course_goals(user_id, course_id, target_score) values (owner_id, course_id, 7);
@@ -38,11 +41,6 @@ begin
   perform set_config('adss.test_course', course_id::text, true);
   perform set_config('adss.test_assessment', assessment_id::text, true);
 
-  begin
-    perform token_hash from public.group_invites;
-    raise exception 'Client can read invite hashes';
-  exception when insufficient_privilege then null;
-  end;
   begin
     update public.courses set group_id = gen_random_uuid() where id = course_id;
     raise exception 'Client can change course group id';
@@ -59,10 +57,18 @@ declare
   course_id uuid := current_setting('adss.test_course')::uuid;
   assignment_id uuid := current_setting('adss.test_assessment')::uuid;
   joined jsonb;
+  test_group_id uuid := (created->'group'->>'id')::uuid;
 begin
-  joined := public.join_group(created->>'invite_token');
+  if not exists (select 1 from public.study_groups where id = test_group_id) then
+    raise exception 'Signed-in user cannot see joinable group catalog';
+  end if;
+  if exists (select 1 from public.courses where id = course_id) then
+    raise exception 'Non-member can see courses before joining';
+  end if;
+
+  joined := public.join_group(test_group_id);
   if joined->'membership'->>'role' is distinct from 'student' or
-     public.join_group(created->>'invite_token') is distinct from joined then
+     public.join_group(test_group_id) is distinct from joined then
     raise exception 'Membership role or idempotency failed';
   end if;
   if not exists (select 1 from public.courses where id = course_id) or
@@ -76,13 +82,13 @@ begin
   update public.courses set title = 'Forbidden' where id = course_id;
   if found then raise exception 'Student can edit a shared course'; end if;
   begin
-    perform public.rotate_invite((created->'group'->>'id')::uuid);
-    raise exception 'Student can rotate an invitation';
+    perform public.update_group(test_group_id, 'Forbidden', '2025/2026');
+    raise exception 'Student can update group metadata';
   exception when insufficient_privilege then null;
   end;
   begin
     insert into public.group_members (group_id, user_id, role)
-      values ((created->'group'->>'id')::uuid, auth.uid(), 'editor');
+      values (test_group_id, auth.uid(), 'editor');
     raise exception 'Student can grant editor membership';
   exception when insufficient_privilege then null;
   end;
@@ -106,12 +112,18 @@ do $$
 declare
   created jsonb := current_setting('adss.test_created')::jsonb;
   student_id uuid := '00000000-0000-4000-8000-0000000000a2';
+  test_group_id uuid := (created->'group'->>'id')::uuid;
+  updated jsonb;
 begin
   if exists (select 1 from public.user_assessment_state where user_id = student_id) or
      not exists (select 1 from public.user_assessment_state where actual_score = 0) then
     raise exception 'Owner privacy or explicit zero failed';
   end if;
-  perform set_config('adss.test_rotated_invite', public.rotate_invite((created->'group'->>'id')::uuid), true);
+  updated := public.update_group(test_group_id, 'Тест RLS обновлён', '2025/2026');
+  if updated->'group'->>'name' is distinct from 'Тест RLS обновлён' or
+     updated->'group'->>'academic_year' is distinct from '2025/2026' then
+    raise exception 'Owner cannot update group metadata';
+  end if;
 end;
 $$;
 
@@ -121,37 +133,23 @@ do $$
 declare
   created jsonb := current_setting('adss.test_created')::jsonb;
   course_id uuid := current_setting('adss.test_course')::uuid;
+  test_group_id uuid := (created->'group'->>'id')::uuid;
 begin
-  if exists (select 1 from public.study_groups) or exists (select 1 from public.courses) or
-     exists (select 1 from public.assessments) or exists (select 1 from public.group_members) then
-    raise exception 'Non-member can see group data';
+  if not exists (select 1 from public.study_groups where id = test_group_id) then
+    raise exception 'Catalog is closed for signed-in users';
+  end if;
+  if exists (select 1 from public.courses) or exists (select 1 from public.assessments) or
+     exists (select 1 from public.group_members) then
+    raise exception 'Non-member can see private group data';
   end if;
   begin
     insert into public.user_course_goals(user_id, course_id, target_score) values (auth.uid(), course_id, 8);
     raise exception 'Non-member can create a goal for a hidden course';
   exception when insufficient_privilege then null;
   end;
-  begin
-    perform public.join_group(created->>'invite_token');
-    raise exception 'Revoked invitation still works';
-  exception when invalid_parameter_value then null;
-  end;
-  if public.join_group(current_setting('adss.test_rotated_invite'))->'membership'->>'role' is distinct from 'student' then
-    raise exception 'Rotated invitation failed';
+  if public.join_group(test_group_id)->'membership'->>'role' is distinct from 'student' then
+    raise exception 'Open join by group id failed';
   end if;
-end;
-$$;
-
-reset role;
-update public.group_invites set expires_at = now() - interval '1 second'
-  where group_id = ((current_setting('adss.test_created')::jsonb)->'group'->>'id')::uuid and revoked_at is null;
-
-set local role authenticated;
-do $$
-begin
-  perform public.join_group(current_setting('adss.test_rotated_invite'));
-  raise exception 'Expired invitation still works';
-exception when invalid_parameter_value then null;
 end;
 $$;
 
@@ -160,7 +158,7 @@ set local role anon;
 do $$
 begin
   if has_table_privilege(current_user, 'public.courses', 'select') or
-     has_function_privilege(current_user, 'public.join_group(text)', 'execute') then
+     has_function_privilege(current_user, 'public.join_group(uuid)', 'execute') then
     raise exception 'Anonymous privileges are open';
   end if;
 end;
