@@ -9,6 +9,7 @@
 - [ ] Grades / Grade Engine
 - [ ] Planner / Priority Engine
 - [ ] Dashboard / UX
+- [ ] QA / Integration
 - [ ] Docs / tooling
 
 ## Контракты

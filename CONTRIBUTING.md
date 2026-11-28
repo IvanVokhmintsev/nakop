@@ -9,6 +9,7 @@
 | C — Grades | `domain/grade-engine*`, `features/grades` | planner algorithm |
 | D — Planner | `domain/priority-engine*`, `domain/scheduling*`, `features/planner` | grade formulas |
 | E — UX/Dashboard | `pages/`, `components/`, empty/error states | SQL/RLS |
+| F — QA / Integration | `e2e/`, demo script, README polish | product-фичи SHOULD до MUST e2e |
 
 Контракты (`src/domain/types.ts`, `src/data/repositories.ts`) меняются только отдельным PR с ревью всех затронутых ролей.
 

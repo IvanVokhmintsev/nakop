@@ -25,6 +25,7 @@
 | C | Grade Engine / личные оценки |
 | D | Priority Engine / Planner |
 | E | Dashboard / UX / гипотеза |
+| F | QA / Integration / demo script |
 
 ## Стек
 
@@ -101,4 +102,4 @@ Agent Skills и Context7: см. [`CONTRIBUTING.md`](./CONTRIBUTING.md) (§ Agent
 
 ## Статус реализации
 
-См. workstream-PR `#2`–`#6` и `docs/DEVIATIONS.md`. Core flow: группа → курсы → оценки → план → dashboard.
+См. workstream-PR `#2`–`#6` и claim-PR роли F (QA) · `docs/DEVIATIONS.md` · `docs/WORKSTREAMS.md`. Core flow: группа → курсы → оценки → план → dashboard.

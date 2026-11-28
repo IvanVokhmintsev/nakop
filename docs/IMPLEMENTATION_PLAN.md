@@ -36,10 +36,11 @@
 - «Что делать сегодня», risks, empty/error
 - Адаптив 375px
 
-## Фаза 6 — QA
+## Фаза 6 — QA (роль F)
 
 - Два аккаунта + RLS
-- `typecheck` / `test` / `build`
+- Playwright smoke + `typecheck` / `test` / `build`
 - Demo script из SPEC §14
+- Чеклист: `e2e/ZONE.md` · ветка `cursor/role-f-qa-898d`
 
 SHOULD (reviews, CSV import) — только после MUST end-to-end.
