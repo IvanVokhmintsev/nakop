@@ -1,0 +1,59 @@
+# После зелёного CI ставит ready (не draft) PR из веток cursor/* в очередь auto-merge.
+# Нужны: allow_auto_merge=true и (желательно) branch protection с check "check".
+# См. docs/GITHUB_AUTO_MERGE.md
+name: Queue auto-merge
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+jobs:
+  queue:
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve PR and enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$HEAD_BRANCH" != cursor/* ]]; then
+            echo "Skip: branch $HEAD_BRANCH is not cursor/*"
+            exit 0
+          fi
+
+          pr_json="$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/pull_requests" \
+            --jq "[.[] | select(.head.sha == \"$HEAD_SHA\")][0]")"
+
+          if [[ -z "$pr_json" || "$pr_json" == "null" ]]; then
+            echo "Skip: no PR found for run $RUN_ID / $HEAD_SHA"
+            exit 0
+          fi
+
+          number="$(jq -r '.number' <<<"$pr_json")"
+          draft="$(jq -r '.draft' <<<"$pr_json")"
+          state="$(jq -r '.state' <<<"$pr_json")"
+
+          if [[ "$state" != "open" ]]; then
+            echo "Skip: PR #$number is $state"
+            exit 0
+          fi
+          if [[ "$draft" == "true" ]]; then
+            echo "Skip: PR #$number is draft — mark ready first"
+            exit 0
+          fi
+
+          echo "Queue auto-merge for PR #$number ($HEAD_BRANCH @ $HEAD_SHA)"
+          gh pr merge "$number" --repo "${{ github.repository }}" --auto --squash --delete-branch
