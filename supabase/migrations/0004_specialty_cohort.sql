@@ -32,7 +32,7 @@ values ('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-0000000
 on conflict (id) do nothing;
 
 insert into public.program_cohorts (specialty_id, admission_year)
-select distinct '00000000-0000-4000-8000-000000000010', substring(g.academic_year from 1 for 4)::integer
+select distinct '00000000-0000-4000-8000-000000000010'::uuid, substring(g.academic_year from 1 for 4)::integer
 from public.study_groups g
 where g.academic_year ~ '^\d{4}/\d{4}$'
 on conflict (specialty_id, admission_year) do nothing;
