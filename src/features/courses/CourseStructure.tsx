@@ -11,6 +11,7 @@ export interface CourseStructureProps {
   userId: string
   course: Course
   canEdit: boolean
+  addingWork?: boolean
   onCourseUpdated?: (course: Course) => void
 }
 
@@ -86,6 +87,7 @@ function CourseStructureView({
   userId,
   course,
   canEdit,
+  addingWork = false,
   onCourseUpdated,
 }: CourseStructureProps) {
   const [assessments, setAssessments] = useState<Assessment[] | null>(null)
@@ -256,13 +258,14 @@ function CourseStructureView({
       </div>
 
       {canEdit && (
-        <details className="rounded-md border border-slate-300 bg-white p-3">
+        <details open={addingWork} className="rounded-md border border-slate-300 bg-white p-3">
           <summary className="cursor-pointer font-semibold">Добавить работу</summary>
           <form className="grid gap-3 rounded-md border border-slate-200 p-4 md:grid-cols-2" onSubmit={(e) => void addAssessment(e)}>
             <label className={labelClass}>
               Название
               <input
                 className={fieldClass}
+                autoFocus={addingWork}
                 value={draft.title}
                 disabled={busy}
                 onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}

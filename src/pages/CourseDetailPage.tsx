@@ -94,11 +94,11 @@ function CourseDetailView({
             <section className="space-y-4">
               <Link className="text-indigo-800 underline" to={`/g/${groupId}/courses/${courseId}`}>К моим работам</Link>
               <CourseStructure repository={repository} userId={identity.userId} course={course}
-                canEdit={canEdit} onCourseUpdated={setCourse} />
+                canEdit={canEdit} addingWork={params.get('add') === 'work'} onCourseUpdated={setCourse} />
             </section>
           ) : (
             <>
-              <CourseGrades repository={repository} userId={identity.userId} course={course} />
+              <CourseGrades selectedWorkId={params.get('work')} repository={repository} userId={identity.userId} course={course} />
               <nav aria-label="Действия по курсу" className="flex flex-wrap gap-5 border-t border-slate-200 pt-4">
                 <Link className="font-medium text-indigo-800 underline" to={`/g/${groupId}/planner`}>Открыть план</Link>
                 <Link className="text-slate-700 underline" to="?view=structure">

@@ -4,10 +4,11 @@ import { createRepository } from '@/data/create-repository'
 import type { RankedTask } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 import { moscowDateString } from '@/domain/scheduling'
-import { Button } from '@/components/ui/button'
+import { Button, primaryActionClass } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/StatusBlock'
 import {
+  dashboardNextStep,
   loadDashboardData,
   passStatusLabel,
   type DashboardData,
@@ -48,7 +49,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
   async function saveTodayCapacity(event: FormEvent) {
     event.preventDefault()
     const minutes = Number(capacityDraft)
-    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
+    if (!capacityDraft.trim() || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
       setCapacityMessage('Введите целое число минут от 0 до 1440')
       return
     }
@@ -73,6 +74,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
     )
   }
 
+  const nextStep = data && dashboardNextStep(data)
   const blockingSetupIncomplete =
     data?.setupSteps
       .filter((step) => step.id === 'courses' || step.id === 'assessments')
@@ -95,8 +97,16 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{data.group.name}</h1>
             <p className="text-sm text-slate-600 sm:text-base">
               {data.group.specialtyName} · поступление {data.group.admissionYear} · план только для
-              этой группы (ограничение MVP)
+              этой группы
             </p>
+            {nextStep && <div className="pt-3">
+              {nextStep.href ? (
+                <Link to={nextStep.href} className={primaryActionClass}>{nextStep.label}</Link>
+              ) : (
+                <button type="button" className={primaryActionClass}
+                  onClick={() => document.getElementById('today-minutes')?.focus()}>{nextStep.label}</button>
+              )}
+            </div>}
           </header>
 
           <section
@@ -106,9 +116,6 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             <h2 id="today-heading" className="text-xl font-semibold tracking-tight">
               Что делать сегодня
             </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Главный actionable-блок: ближайший шаг с объяснением. Без выдуманных метрик.
-            </p>
 
             <form
               className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
@@ -118,6 +125,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
                 Доступно сегодня, мин
                 <Input
                   className="mt-1"
+                  id="today-minutes"
                   inputMode="numeric"
                   value={capacityDraft}
                   onChange={(event) => setCapacityDraft(event.target.value)}
@@ -198,12 +206,14 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
                 ) : (
                   <p>Нет открытых заданий в горизонте плана, либо всё уже закрыто.</p>
                 )}
-                <Link
-                  className="font-medium underline-offset-2 hover:underline"
-                  to={`/g/${groupId}/planner`}
-                >
-                  Перейти к планировщику
-                </Link>
+                {nextStep?.href !== `/g/${groupId}/planner` && (
+                  <Link
+                    className="font-medium underline-offset-2 hover:underline"
+                    to={`/g/${groupId}/planner`}
+                  >
+                    Перейти к планировщику
+                  </Link>
+                )}
               </EmptyBlock>
             ) : null}
 

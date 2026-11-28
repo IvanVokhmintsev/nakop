@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
 import { canEditGroupStructure, formatGroupCohortLabel } from '@/data/repositories'
 import { currentAcademicYear } from '@/domain/academic-year'
@@ -21,6 +21,8 @@ export function GroupWorkspace({ identity }: { identity: AuthIdentity }) {
 }
 
 function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; groupId: string }) {
+  const [params] = useSearchParams()
+  const addingCourse = params.get('add') === 'course'
   const navigate = useNavigate()
   const repository = useMemo(() => createRepository(), [])
   const yearOptions = useMemo(() => admissionYearOptions(), [])
@@ -173,7 +175,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
               ))}
             </ul>
           ) : <p>{canEdit ? 'Добавьте первый курс группы.' : 'Курсов пока нет. Их добавляет владелец или редактор группы.'}</p>}
-          {canEdit && <details className="rounded-lg border border-slate-300 bg-white p-4">
+          {canEdit && <details open={addingCourse} className="rounded-lg border border-slate-300 bg-white p-4">
             <summary className="cursor-pointer font-semibold">Добавить курс</summary>
             <label className="my-4 grid gap-1 text-sm">Способ добавления
               <select className={fieldClass} value={createMethod} onChange={event => setCreateMethod(event.target.value === 'import' ? 'import' : 'manual')}>
@@ -189,6 +191,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
                 <label className="grid gap-1 text-sm">Название дисциплины
                   <input
                     className={fieldClass}
+                    autoFocus={addingCourse}
                     value={courseTitle}
                     onChange={(e) => setCourseTitle(e.target.value)}
                     required

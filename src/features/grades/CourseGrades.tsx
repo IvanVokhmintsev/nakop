@@ -13,6 +13,7 @@ export interface CourseGradesProps {
   repository: AdssRepository
   userId: string
   course: Course
+  selectedWorkId?: string | null
   /** Refresh the signed-in user's dashboard or planner after a successful write. */
   onSaved?: () => void
 }
@@ -28,7 +29,7 @@ export function CourseGrades(props: CourseGradesProps) {
   return <CourseGradesView key={JSON.stringify([props.userId, props.course.id])} {...props} />
 }
 
-function CourseGradesView({ repository, userId, course, onSaved }: CourseGradesProps) {
+function CourseGradesView({ repository, userId, course, selectedWorkId, onSaved }: CourseGradesProps) {
   const [data, setData] = useState<GradesData | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -99,8 +100,8 @@ function CourseGradesView({ repository, userId, course, onSaved }: CourseGradesP
     {data.assessments.length === 0 ? <p>Работ пока нет. Их добавляет владелец или редактор в разделе «Задания и настройки курса».</p> : <>
       <p className="text-sm text-slate-600">Откройте работу, чтобы указать оставшееся время или записать оценку.</p>
       <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-        {data.assessments.map(assessment => <details key={assessment.id} name="course-work">
-          <summary className="cursor-pointer break-words px-4 py-3 font-medium">
+        {data.assessments.map(assessment => <details key={assessment.id} name="course-work" open={assessment.id === selectedWorkId}>
+          <summary autoFocus={assessment.id === selectedWorkId} className="cursor-pointer break-words px-4 py-3 font-medium">
             <span>{assessment.title}</span>
             <span className="mt-1 block text-sm font-normal text-slate-600">
               {assessment.dueDate ? `Сдать до ${deadlineFormat.format(new Date(assessment.dueDate + 'T00:00:00Z'))}` : 'Срок пока не указан'}
