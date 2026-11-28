@@ -170,7 +170,7 @@ describe('Grade Engine — границы и неполные данные', () 
   })
 
   it('keeps submitted or overdue work unknown until an explicit grade or confirmed miss', () => {
-    const rows = fixture({ exam: { status: 'submitted' } }).map(row => ({ ...row, dueDate: '2000-01-01' }))
+    const rows = fixture({ exam: { status: 'submitted' } })
     expect(calculate(rows)).toMatchObject({ maxPossible: 9.4, passStatus: 'uncertain', scenarioGrade: null })
     expect(calculate(fixture({ exam: { status: 'missed', isRequired: false } })).passStatus).toBe('confirmed_failure')
     expect(calculate(fixture({ exam: { status: 'graded' } })).valid).toBe(false)

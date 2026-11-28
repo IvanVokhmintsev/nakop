@@ -27,11 +27,15 @@ export async function applyCourseImport(
   })
 
   const assessments: Assessment[] = []
-  for (const assessment of draft.assessments) {
-    assessments.push(await repository.createAssessment(editorId, {
+  for (const { dueDate, ...assessment } of draft.assessments) {
+    const created = await repository.createAssessment(editorId, {
       courseId: course.id,
       ...assessment,
-    }))
+    })
+    if (dueDate) {
+      await repository.syncAssessmentPrimaryDueDate(editorId, created.id, dueDate)
+    }
+    assessments.push(created)
   }
 
   return { course, assessments }

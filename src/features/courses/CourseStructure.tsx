@@ -1,10 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { loadCourseSchedule } from '@/data/course-schedule'
 import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from '@/data/repositories'
 import { formatModulesLabel, requireHseModules } from '@/domain/hse-modules'
 import type { Assessment, Course } from '@/domain/types'
 import { WeightSumIndicator } from './WeightSumIndicator'
 import { formatWeightPercent, sumWeightBps } from './weight-sum'
 import { buttonClass, fieldClass, labelClass, secondaryButtonClass } from './ui'
+
+interface AssessmentRowModel {
+  assessment: Assessment
+  dueDate: string | null
+}
 
 export interface CourseStructureProps {
   repository: AdssRepository
@@ -68,7 +74,6 @@ function draftToAssessmentInput(courseId: string, draft: AssessmentDraft): Upser
     parentId: null,
     title: draft.title.trim(),
     weightBps: percentToBps(draft.weightPercent),
-    dueDate: draft.dueDate.trim() || null,
     module: moduleRaw ? requireHseModules([Number(moduleRaw)])[0]! : null,
     isRequired: draft.isRequired,
     blockingMinScore: toOptionalNumber(draft.blockingMinScore),
@@ -89,7 +94,7 @@ function CourseStructureView({
   addingWork = false,
   onCourseUpdated,
 }: CourseStructureProps) {
-  const [assessments, setAssessments] = useState<Assessment[] | null>(null)
+  const [assessments, setAssessments] = useState<AssessmentRowModel[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [writeMessage, setWriteMessage] = useState('')
@@ -108,8 +113,15 @@ function CourseStructureView({
   async function reload() {
     setError('')
     try {
-      const rows = await repository.listAssessments(course.id)
-      setAssessments(rows.filter((item) => item.parentId === null))
+      const schedule = await loadCourseSchedule(repository, course.id)
+      setAssessments(
+        schedule.assessments
+          .filter((item) => item.parentId === null)
+          .map((assessment) => ({
+            assessment,
+            dueDate: schedule.dueDateByAssessmentId.get(assessment.id) ?? null,
+          })),
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить элементы контроля')
       setAssessments([])
@@ -155,7 +167,9 @@ function CourseStructureView({
     setBusy(true)
     setError('')
     try {
-      await repository.createAssessment(userId, draftToAssessmentInput(course.id, draft))
+      const created = await repository.createAssessment(userId, draftToAssessmentInput(course.id, draft))
+      const dueDate = draft.dueDate.trim() || null
+      await repository.syncAssessmentPrimaryDueDate(userId, created.id, dueDate)
       setWriteMessage('Работа добавлена')
       setDraft(emptyAssessmentDraft())
       await reload()
@@ -166,13 +180,22 @@ function CourseStructureView({
     }
   }
 
-  async function saveAssessment(assessment: Assessment, patch: Partial<UpsertAssessmentInput>) {
+  async function saveAssessment(
+    assessment: Assessment,
+    patch: Partial<UpsertAssessmentInput> & { dueDate?: string | null },
+  ) {
     if (!canEdit) return
     setWriteMessage('')
     setBusy(true)
     setError('')
     try {
-      await repository.updateAssessment(userId, assessment.id, patch)
+      const { dueDate, ...assessmentPatch } = patch
+      if (Object.values(assessmentPatch).some((value) => value !== undefined)) {
+        await repository.updateAssessment(userId, assessment.id, assessmentPatch)
+      }
+      if (dueDate !== undefined) {
+        await repository.syncAssessmentPrimaryDueDate(userId, assessment.id, dueDate)
+      }
       await reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить элемент контроля')
@@ -181,7 +204,7 @@ function CourseStructureView({
     }
   }
 
-  const totalBps = assessments ? sumWeightBps(assessments) : 0
+  const totalBps = assessments ? sumWeightBps(assessments.map((row) => row.assessment)) : 0
   const sourceUpdated = course.updatedAt
     ? new Date(course.updatedAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })
     : null
@@ -216,8 +239,8 @@ function CourseStructureView({
       <div className="space-y-3">
         <h3 className="text-lg font-semibold">Элементы контроля</h3>
         <p className="text-sm text-slate-600">
-          Дедлайн задаётся у элемента контроля (срок сдачи). Формула курса пока плоская: один уровень
-          весов без подформул.
+          Срок сдачи — отдельный дедлайн, связанный с элементом контроля (часто 1:1, но не обязательно).
+          Формула курса пока плоская: один уровень весов без подформул.
         </p>
         {assessments === null ? (
           <p role="status" className="text-slate-600">
@@ -243,10 +266,11 @@ function CourseStructureView({
                     </tr>
                   </thead>
                   <tbody>
-                    {assessments.map((assessment) => (
+                    {assessments.map(({ assessment, dueDate }) => (
                       <AssessmentRow
                         key={assessment.id}
                         assessment={assessment}
+                        dueDate={dueDate}
                         canEdit={canEdit}
                         busy={busy}
                         onSave={(patch) => void saveAssessment(assessment, patch)}
@@ -468,19 +492,21 @@ function CourseStructureView({
 
 function AssessmentRow({
   assessment,
+  dueDate: linkedDueDate,
   canEdit,
   busy,
   onSave,
 }: {
   assessment: Assessment
+  dueDate: string | null
   canEdit: boolean
   busy: boolean
-  onSave: (patch: Partial<UpsertAssessmentInput>) => void
+  onSave: (patch: Partial<UpsertAssessmentInput> & { dueDate?: string | null }) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(assessment.title)
   const [weightPercent, setWeightPercent] = useState(String(assessment.weightBps / 100))
-  const [dueDate, setDueDate] = useState(assessment.dueDate ?? '')
+  const [dueDate, setDueDate] = useState(linkedDueDate ?? '')
   const [module, setModule] = useState(assessment.module === null ? '' : String(assessment.module))
   const [isRequired, setIsRequired] = useState(assessment.isRequired)
   const [blockingMinScore, setBlockingMinScore] = useState(
@@ -490,12 +516,12 @@ function AssessmentRow({
   useEffect(() => {
     setTitle(assessment.title)
     setWeightPercent(String(assessment.weightBps / 100))
-    setDueDate(assessment.dueDate ?? '')
+    setDueDate(linkedDueDate ?? '')
     setModule(assessment.module === null ? '' : String(assessment.module))
     setIsRequired(assessment.isRequired)
     setBlockingMinScore(assessment.blockingMinScore === null ? '' : String(assessment.blockingMinScore))
     setEditing(false)
-  }, [assessment])
+  }, [assessment, linkedDueDate])
 
   if (!canEdit || !editing) {
     return (
@@ -503,7 +529,7 @@ function AssessmentRow({
         <td className="px-2 py-2 font-medium">{assessment.title}</td>
         <td className="px-2 py-2">{formatWeightPercent(assessment.weightBps)}</td>
         <td className="px-2 py-2">{assessment.module ?? '—'}</td>
-        <td className="px-2 py-2">{assessment.dueDate ?? '—'}</td>
+        <td className="px-2 py-2">{linkedDueDate ?? '—'}</td>
         <td className="px-2 py-2">{assessment.isRequired ? 'да' : 'нет'}</td>
         <td className="px-2 py-2">{assessment.blockingMinScore ?? '—'}</td>
         {canEdit && (

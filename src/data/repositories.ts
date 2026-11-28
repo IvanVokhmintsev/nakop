@@ -5,7 +5,10 @@
  */
 import type {
   Assessment,
+  AssessmentDeadlineLink,
+  AssessmentDeadlineRole,
   Course,
+  Deadline,
   GroupMember,
   GroupRole,
   Profile,
@@ -55,12 +58,19 @@ export interface UpsertAssessmentInput {
   parentId?: string | null
   title: string
   weightBps: number
-  dueDate?: string | null
   /** Module 1..4 for session/module control; null = continuous / unknown. */
   module?: number | null
   isRequired: boolean
   blockingMinScore?: number | null
   defaultEffortMinutes?: number | null
+  sourceNote?: string | null
+  sourceUrl?: string | null
+}
+
+export interface UpsertDeadlineInput {
+  courseId: string
+  title: string
+  dueDate: string
   sourceNote?: string | null
   sourceUrl?: string | null
 }
@@ -97,6 +107,36 @@ export interface AdssRepository {
     assessmentId: string,
     patch: Partial<UpsertAssessmentInput>,
   ): Promise<Assessment>
+
+  listDeadlines(courseId: string): Promise<Deadline[]>
+  createDeadline(editorId: string, input: UpsertDeadlineInput): Promise<Deadline>
+  updateDeadline(
+    editorId: string,
+    deadlineId: string,
+    patch: Partial<UpsertDeadlineInput>,
+  ): Promise<Deadline>
+  deleteDeadline(editorId: string, deadlineId: string): Promise<void>
+  listAssessmentDeadlineLinks(assessmentIds: string[]): Promise<AssessmentDeadlineLink[]>
+  linkAssessmentDeadline(
+    editorId: string,
+    assessmentId: string,
+    deadlineId: string,
+    role?: AssessmentDeadlineRole,
+  ): Promise<AssessmentDeadlineLink>
+  unlinkAssessmentDeadline(
+    editorId: string,
+    assessmentId: string,
+    deadlineId: string,
+  ): Promise<void>
+  /**
+   * Set or clear the primary planning deadline for an assessment.
+   * Creates a deadline row when needed; removes an orphan primary when cleared.
+   */
+  syncAssessmentPrimaryDueDate(
+    editorId: string,
+    assessmentId: string,
+    dueDate: string | null,
+  ): Promise<Deadline | null>
 
   getGoal(userId: string, courseId: string): Promise<UserCourseGoal | null>
   upsertGoal(userId: string, courseId: string, targetScore: number): Promise<UserCourseGoal>

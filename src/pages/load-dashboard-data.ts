@@ -1,3 +1,4 @@
+import { loadCourseSchedule } from '@/data/course-schedule'
 import { canEditGroupStructure, type AdssRepository } from '@/data/repositories'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { buildStudyPlan } from '@/domain/priority-engine'
@@ -95,8 +96,8 @@ function flatAssessments(assessments: Assessment[]): Assessment[] {
 }
 
 async function loadCourseBundle(repo: AdssRepository, userId: string, course: Course) {
-  const [assessments, goal] = await Promise.all([
-    repo.listAssessments(course.id),
+  const [{ assessments, dueDateByAssessmentId }, goal] = await Promise.all([
+    loadCourseSchedule(repo, course.id),
     repo.getGoal(userId, course.id),
   ])
   const items = flatAssessments(assessments)
@@ -112,6 +113,7 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
   const assessmentsWithState = items.map((assessment) => ({
     assessment,
     state: statesByAssessment.get(assessment.id),
+    dueDate: dueDateByAssessmentId.get(assessment.id) ?? null,
   }))
   const summary = computeGradeSummary({
     assessments: assessmentsWithState.map(({ assessment, state }) => ({
@@ -128,7 +130,7 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
     passingScore: course.passingScore,
     gradingSupported: course.gradingSupported,
   })
-  const tasks = assessmentsWithState.map<PlannerTask>(({ assessment, state }) => {
+  const tasks = assessmentsWithState.map<PlannerTask>(({ assessment, state, dueDate }) => {
     const expectedScore = state?.expectedScore ?? null
     const weight = assessment.weightBps / 10000
     return {
@@ -142,7 +144,7 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       expectedScore,
       courseId: course.id,
       courseTitle: course.title,
-      dueDate: assessment.dueDate,
+      dueDate,
       gradingSupported: summary.valid,
       passingScore: course.passingScore,
       targetScore,
@@ -151,7 +153,13 @@ async function loadCourseBundle(repo: AdssRepository, userId: string, course: Co
       potentialGain: summary.valid && expectedScore !== null ? weight * expectedScore : null,
     }
   })
-  return { course, assessments: items, summary, tasks, hasPersonalData: states.length > 0 || goal !== null }
+  return {
+    course,
+    assessments: assessmentsWithState.map(({ assessment, dueDate }) => ({ assessment, dueDate })),
+    summary,
+    tasks,
+    hasPersonalData: states.length > 0 || goal !== null,
+  }
 }
 
 export async function loadDashboardData(
@@ -226,7 +234,7 @@ export async function loadDashboardData(
   }
   if (bundles.some((bundle) => bundle.assessments.some((item) => item.dueDate === null))) {
     incompleteDataWarnings.push(
-      'У части элементов контроля нет дедлайна — они не попадут в недельный план.',
+      'У части элементов контроля нет связанного дедлайна — они не попадут в недельный план.',
     )
   }
   if (!hasAnyCapacity) {
@@ -237,15 +245,15 @@ export async function loadDashboardData(
 
   const deadlines = selectUpcomingDeadlines(
     bundles.flatMap((bundle) =>
-      bundle.assessments.flatMap((assessment) =>
-        assessment.dueDate === null
+      bundle.assessments.flatMap(({ assessment, dueDate }) =>
+        dueDate === null
           ? []
           : [{
               assessmentId: assessment.id,
               courseId: bundle.course.id,
               courseTitle: bundle.course.title,
               title: assessment.title,
-              dueDate: assessment.dueDate,
+              dueDate,
               groupId: group.id,
               groupName: group.name,
             }],

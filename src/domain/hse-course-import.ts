@@ -27,7 +27,10 @@ export interface HseImportedCourseFields {
   sourceUrl: string | null
 }
 
-/** Assessment fields ready for repository.createAssessment (without courseId). */
+/**
+ * Assessment fields for import.
+ * `dueDate` is applied via syncAssessmentPrimaryDueDate after createAssessment.
+ */
 export interface HseImportedAssessmentFields {
   title: string
   weightBps: number

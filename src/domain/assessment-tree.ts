@@ -1,7 +1,7 @@
 /**
  * Nested control-item helpers for a future sub-formula MVP+.
- * Not wired into product UI/loaders yet: current product uses a flat course formula
- * with deadlines on each top-level assessment (`dueDate`).
+ * Not wired into product UI/loaders yet: current product uses a flat course formula.
+ * Due dates come from linked `Deadline` rows (optional on the node for tree demos).
  */
 import { computeGradeSummary } from './grade-engine'
 import type {
@@ -17,10 +17,12 @@ type AssessmentNode = Pick<
   | 'title'
   | 'weightBps'
   | 'parentId'
-  | 'dueDate'
   | 'isRequired'
   | 'blockingMinScore'
->
+> & {
+  /** Optional resolved planning date when the caller already joined deadlines. */
+  dueDate?: string | null
+}
 
 type StateSlice = Pick<UserAssessmentState, 'status' | 'actualScore' | 'expectedScore'>
 
@@ -175,7 +177,7 @@ export function listDeadlineLeaves(
         id: root.id,
         parentId: null,
         title: root.title,
-        dueDate: root.dueDate,
+        dueDate: root.dueDate ?? null,
         weightBps: root.weightBps,
         isRequired: root.isRequired,
         blockingMinScore: root.blockingMinScore,
@@ -189,7 +191,7 @@ export function listDeadlineLeaves(
         id: child.id,
         parentId: root.id,
         title: `${root.title}: ${child.title}`,
-        dueDate: child.dueDate,
+        dueDate: child.dueDate ?? null,
         weightBps: effectiveLeafWeightBps(root.weightBps, child.weightBps),
         isRequired: child.isRequired || root.isRequired,
         blockingMinScore: child.blockingMinScore ?? root.blockingMinScore,
