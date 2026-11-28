@@ -9,6 +9,7 @@ import type {
   GroupMember,
   GroupRole,
   Profile,
+  Specialty,
   StudyCapacity,
   StudyGroup,
   UserAssessmentState,
@@ -17,12 +18,15 @@ import type {
 
 export interface CreateGroupInput {
   name: string
-  academicYear: string
+  /** Existing specialty id, or omit when creating by name. */
+  specialtyId?: string | null
+  /** Used when specialtyId is empty; upserts specialty by name. */
+  specialtyName?: string | null
+  admissionYear: number
 }
 
 export interface CreateGroupResult {
   group: StudyGroup
-  inviteToken: string
 }
 
 export interface JoinGroupResult {
@@ -35,6 +39,8 @@ export interface UpsertCourseInput {
   title: string
   courseKey?: string | null
   term: string
+  /** HSE modules 1..4; omit/empty when unknown. */
+  modules?: number[]
   teacherName?: string | null
   passingScore: number
   gradingSupported: boolean
@@ -45,9 +51,13 @@ export interface UpsertCourseInput {
 
 export interface UpsertAssessmentInput {
   courseId: string
+  /** Top-level term when null/omitted; otherwise id of a top-level parent. */
+  parentId?: string | null
   title: string
   weightBps: number
   dueDate?: string | null
+  /** Module 1..4 for session/module control; null = continuous / unknown. */
+  module?: number | null
   isRequired: boolean
   blockingMinScore?: number | null
   defaultEffortMinutes?: number | null
@@ -59,10 +69,16 @@ export interface AdssRepository {
   getProfile(userId: string): Promise<Profile | null>
   upsertProfile(profile: Pick<Profile, 'id' | 'displayName'>): Promise<Profile>
 
+  listSpecialties(): Promise<Specialty[]>
+
   listMyGroups(userId: string): Promise<StudyGroup[]>
+  /** Groups the user can join (signed-in catalog; excludes memberships). */
+  listJoinableGroups(userId: string): Promise<StudyGroup[]>
   createGroup(userId: string, input: CreateGroupInput): Promise<CreateGroupResult>
-  joinGroup(userId: string, inviteToken: string): Promise<JoinGroupResult>
-  rotateInvite(ownerId: string, groupId: string): Promise<{ inviteToken: string }>
+  joinGroup(userId: string, groupId: string): Promise<JoinGroupResult>
+  /** Leave a group. If the sole owner leaves and others remain, ownership is transferred. */
+  leaveGroup(userId: string, groupId: string): Promise<void>
+  updateGroup(userId: string, groupId: string, input: CreateGroupInput): Promise<StudyGroup>
   getMembership(groupId: string, userId: string): Promise<GroupMember | null>
   listMembers(groupId: string): Promise<GroupMember[]>
 
@@ -106,4 +122,8 @@ export type EditorRole = Extract<GroupRole, 'owner' | 'editor'>
 
 export function canEditGroupStructure(role: GroupRole | null | undefined): boolean {
   return role === 'owner' || role === 'editor'
+}
+
+export function formatGroupCohortLabel(group: Pick<StudyGroup, 'specialtyName' | 'admissionYear'>): string {
+  return `${group.specialtyName} · поступление ${group.admissionYear}`
 }

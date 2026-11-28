@@ -30,10 +30,31 @@ export interface Profile {
   createdAt: string
 }
 
+/** Специальность (справочник). */
+export interface Specialty {
+  id: string
+  name: string
+  code: string | null
+}
+
+/**
+ * Курс (поток): специальность + год поступления.
+ * Не путать с `Course` — дисциплиной/offering внутри группы.
+ */
+export interface ProgramCohort {
+  id: string
+  specialtyId: string
+  admissionYear: number
+}
+
 export interface StudyGroup {
   id: string
   name: string
-  academicYear: string
+  /** FK на курс (program_cohorts). */
+  cohortId: string
+  specialtyId: string
+  specialtyName: string
+  admissionYear: number
   ownerId: string
   createdAt: string
 }
@@ -51,6 +72,8 @@ export interface Course {
   title: string
   courseKey: string | null
   term: string
+  /** HSE modules 1..4 when the offering is taught; empty = unknown. */
+  modules: number[]
   teacherName: string | null
   passingScore: number
   gradingSupported: boolean
@@ -61,13 +84,24 @@ export interface Course {
   updatedAt: string
 }
 
-/** weightBps: 1000 = 10%. Sum must be 10000 for supported grading. */
+/**
+ * Control item in a course formula.
+ * weightBps: 1000 = 10%. Siblings in the active formula must sum to 10000.
+ * dueDate is the deadline for this control item (Europe/Moscow calendar day).
+ * parentId is reserved for a future one-level sub-formula; MVP keeps it null and
+ * uses a flat formula only (`assessment-tree` is unused in the product UI).
+ */
 export interface Assessment {
   id: string
   courseId: string
+  /** Reserved for nested subtasks; MVP always null. */
+  parentId: string | null
   title: string
   weightBps: number
+  /** Deadline of this control item; null means unknown, not infinite. */
   dueDate: string | null
+  /** Module of intermediate attestation / session control; null = continuous / unknown. */
+  module: number | null
   isRequired: boolean
   blockingMinScore: number | null
   defaultEffortMinutes: number | null

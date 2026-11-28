@@ -11,7 +11,8 @@
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "parse:hse": "tsx scripts/parse-hse-course.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
@@ -44,6 +45,7 @@
     "oxlint": "^1.94.0",
     "playwright": "^1.65.1",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.20.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

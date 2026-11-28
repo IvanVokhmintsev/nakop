@@ -47,7 +47,7 @@ npm run dev
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | anon / publishable key (не service_role) |
 | `VITE_FORCE_DEMO` | `true` — принудительный local demo adapter |
 
-Если ключи Supabase не заданы, приложение запускается в **явном single-user demo режиме**. Это не многопользовательский продукт.
+Без входа/регистрации действия недоступны. Если ключи Supabase не заданы, включается **локальный демо-режим** с регистрацией в браузере (данные не синхронизируются между устройствами).
 
 ### Команды
 
@@ -62,8 +62,19 @@ npm run dev
 
 1. Создать проект, включить Email Auth.
 2. Применить SQL из `supabase/migrations/` по порядку.
-3. При необходимости загрузить `supabase/seed.sql` (синтетика «Демо ВШБ»).
+3. При необходимости загрузить `supabase/seed.sql` (синтетический стенд «Бизнес-информатика, 4 курс», набор 2023; веса и сроки условные).
 4. Прописать URL и publishable key в `.env.local`.
+
+### Импорт формулы с публичной карточки HSE
+
+Публичные страницы вида `https://www.hse.ru/ba/bi/courses/<id>.html` содержат элементы контроля и линейную формулу. В UI группы (owner/editor) есть блок «Импорт с карточки HSE» (вставка HTML). Превью из CLI:
+
+```bash
+npm run parse:hse -- https://www.hse.ru/ba/bi/courses/1163603025.html
+npm run parse:hse -- --index https://www.hse.ru/ba/bi/courses/
+```
+
+Нелинейные формулы и символьные `H_i`/`Q_i` помечаются как `grading_supported=false`. Дедлайны на карточках обычно отсутствуют — их нужно добавить вручную.
 
 ## Структура
 

@@ -10,11 +10,11 @@
 
 - [x] SQL migrations по SPEC §4 (все таблицы, CHECK, FK, индексы)
 - [x] RLS deny-by-default + политики SPEC §5
-- [x] RPC: `create_group`, `join_group`, rotate invite (hash токена)
+- [x] RPC: `create_group`, `join_group(group_id)`, `update_group` (без invite-токенов)
 - [x] `src/lib/supabase.ts` — только publishable/anon key
 - [x] `src/data/supabase-repository.ts` реализует `AdssRepository`
 - [x] `src/data/demo-repository.ts` — явный single-user fallback
-- [x] `supabase/seed.sql` — синтетика «Демо ВШБ»
+- [x] `supabase/seed.sql` — синтетический стенд «Бизнес-информатика, 4 курс», набор 2023
 - [x] UI входа/регистрации в `src/features/auth` (минимум для UC-01)
 
 ## Не трогать

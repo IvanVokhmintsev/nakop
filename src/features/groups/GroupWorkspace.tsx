@@ -1,48 +1,58 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
-import { canEditGroupStructure } from '@/data/repositories'
-import type { Course, GroupMember, StudyGroup } from '@/domain/types'
+import { canEditGroupStructure, formatGroupCohortLabel } from '@/data/repositories'
+import { currentAcademicYear } from '@/domain/academic-year'
+import { admissionYearOptions } from '@/domain/admission-year'
+import type { Course, GroupMember, Specialty, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
-import { CourseStructure } from '@/features/courses'
+import { formatModulesLabel } from '@/domain/hse-modules'
+import { HseCourseImport } from '@/features/courses'
 
 const fieldClass = 'w-full rounded-md border border-slate-300 px-3 py-2'
 const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opacity-50'
 const secondaryButtonClass =
   'rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 disabled:opacity-50'
+const NEW_SPECIALTY = '__new__'
 
 export function GroupWorkspace({ identity }: { identity: AuthIdentity }) {
   const { groupId = '' } = useParams()
-  return <GroupWorkspaceView key={groupId} identity={identity} groupId={groupId} />
+  return <GroupWorkspaceView key={JSON.stringify([groupId, identity.userId])} identity={identity} groupId={groupId} />
 }
 
 function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; groupId: string }) {
+  const [params] = useSearchParams()
+  const addingCourse = params.get('add') === 'course'
+  const navigate = useNavigate()
   const repository = useMemo(() => createRepository(), [])
+  const yearOptions = useMemo(() => admissionYearOptions(), [])
   const [group, setGroup] = useState<StudyGroup | null>(null)
   const [membership, setMembership] = useState<GroupMember | null>(null)
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [specialties, setSpecialties] = useState<Specialty[]>([])
   const [courses, setCourses] = useState<Course[] | null>(null)
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
+  const [createMethod, setCreateMethod] = useState<'manual' | 'import'>('manual')
+  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [inviteToken, setInviteToken] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editSpecialtyChoice, setEditSpecialtyChoice] = useState('')
+  const [editSpecialtyName, setEditSpecialtyName] = useState('')
+  const [editAdmissionYear, setEditAdmissionYear] = useState(yearOptions[0] ?? new Date().getFullYear())
   const [courseTitle, setCourseTitle] = useState('')
   const [courseTerm, setCourseTerm] = useState('')
   const [passingScore, setPassingScore] = useState('4')
-  const [gradingSupported, setGradingSupported] = useState(true)
 
   const canEdit = canEditGroupStructure(membership?.role)
-  const isOwner = membership?.role === 'owner'
-  const selectedCourse = courses?.find((course) => course.id === selectedCourseId) ?? null
-
   async function reload() {
     setError('')
     try {
-      const [groups, member, memberList, courseList] = await Promise.all([
+      const [groups, member, memberList, courseList, specialtyList] = await Promise.all([
         repository.listMyGroups(identity.userId),
         repository.getMembership(groupId, identity.userId),
         repository.listMembers(groupId),
         repository.listCourses(groupId),
+        repository.listSpecialties(),
       ])
       const found = groups.find((item) => item.id === groupId) ?? null
       if (!found || !member) {
@@ -54,14 +64,15 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         return
       }
       setGroup(found)
+      setEditName(found.name)
+      setEditSpecialtyChoice(found.specialtyId)
+      setEditSpecialtyName(found.specialtyName)
+      setEditAdmissionYear(found.admissionYear)
+      setSpecialties(specialtyList)
       setMembership(member)
       setMembers(memberList)
       setCourses(courseList)
-      setCourseTerm((current) => current || found.academicYear)
-      setSelectedCourseId((current) => {
-        if (current && courseList.some((course) => course.id === current)) return current
-        return courseList[0]?.id ?? null
-      })
+      setCourseTerm((current) => current || currentAcademicYear())
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить группу')
       setCourses([])
@@ -72,16 +83,27 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
     void reload()
   }, [identity.userId, groupId])
 
-  async function rotateInvite() {
-    if (!isOwner) return
+  async function saveGroup(event: FormEvent) {
+    event.preventDefault()
+    if (!canEdit) return
+    setNotice('')
     setBusy(true)
     setError('')
-    setInviteToken(null)
     try {
-      const result = await repository.rotateInvite(identity.userId, groupId)
-      setInviteToken(result.inviteToken)
+      const updated = await repository.updateGroup(identity.userId, groupId, {
+        name: editName,
+        admissionYear: editAdmissionYear,
+        specialtyId: editSpecialtyChoice === NEW_SPECIALTY ? null : editSpecialtyChoice,
+        specialtyName: editSpecialtyChoice === NEW_SPECIALTY ? editSpecialtyName : null,
+      })
+      setNotice('Параметры группы сохранены')
+      setGroup(updated)
+      setEditSpecialtyChoice(updated.specialtyId)
+      setEditSpecialtyName(updated.specialtyName)
+      setEditAdmissionYear(updated.admissionYear)
+      setSpecialties(await repository.listSpecialties())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось обновить приглашение')
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить группу')
     } finally {
       setBusy(false)
     }
@@ -90,6 +112,7 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
   async function createCourse(event: FormEvent) {
     event.preventDefault()
     if (!canEdit) return
+    setNotice('')
     setBusy(true)
     setError('')
     try {
@@ -98,17 +121,21 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         title: courseTitle.trim(),
         term: courseTerm.trim(),
         passingScore: Number(passingScore),
-        gradingSupported,
+        gradingSupported: true,
       })
-      setCourseTitle('')
-      setSelectedCourseId(created.id)
-      await reload()
+      navigate(`/g/${groupId}/courses/${created.id}?view=structure`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось создать курс')
     } finally {
       setBusy(false)
     }
   }
+
+  const yearSelectOptions = useMemo(() => {
+    const options = [...yearOptions]
+    if (editAdmissionYear && !options.includes(editAdmissionYear)) options.unshift(editAdmissionYear)
+    return options
+  }, [yearOptions, editAdmissionYear])
 
   if (!groupId) {
     return (
@@ -122,167 +149,152 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8">
-      <Link className="text-sm text-slate-600 underline-offset-2 hover:underline" to="/groups">
-        ← Все группы
-      </Link>
-
-      {group ? (
-        <header className="mt-4 space-y-1">
-          <h1 className="text-3xl font-semibold tracking-tight">{group.name}</h1>
-          <p className="text-slate-600">
-            {group.academicYear}
-            {membership ? ` · ваша роль: ${roleLabel(membership.role)}` : null}
-            {` · участников: ${members.length}`}
-          </p>
-        </header>
-      ) : (
-        <p role="status" className="mt-4 text-slate-600">
-          Загрузка группы…
-        </p>
-      )}
-
-      {error && (
-        <p role="alert" className="mt-4 text-red-700">
-          {error}
-        </p>
-      )}
-
-      {isOwner && (
-        <section className="mt-6 space-y-3 rounded-md border border-slate-200 p-4">
-          <h2 className="text-lg font-semibold">Приглашение</h2>
-          <p className="text-sm text-slate-600">
-            Токен показывается только при создании или ротации. Хранится только хеш.
-          </p>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void rotateInvite()}>
-            Обновить токен приглашения
-          </button>
-          {inviteToken && (
-            <p className="break-all rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-              Новый токен (сохраните сейчас): {inviteToken}
-            </p>
-          )}
-        </section>
-      )}
-
-      <section className="mt-8 space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-lg font-semibold">Курсы</h2>
-          {courses && courses.length > 0 && (
-            <label className="text-sm text-slate-700">
-              Выбранный курс{' '}
-              <select
-                className="ml-2 rounded-md border border-slate-300 px-2 py-1"
-                value={selectedCourseId ?? ''}
-                onChange={(e) => setSelectedCourseId(e.target.value || null)}
-              >
-                {courses.map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.title}
-                  </option>
-                ))}
+    <main className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+      <header>
+        <h1 className="text-3xl font-semibold tracking-tight">Курсы</h1>
+        {group && <p className="mt-1 break-words text-slate-600">{group.name} · {formatGroupCohortLabel(group)}</p>}
+      </header>
+      {error && <div role="alert" className="text-red-800">{error}</div>}
+      {!group && error && <Link className="underline" to="/groups">Все группы</Link>}
+      {!error && courses === null && <p role="status">Загружаем курсы…</p>}
+      {group && courses && (
+        <>
+          {courses.length > 0 ? (
+            <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+              {courses.map(course => (
+                <li key={course.id}>
+                  <Link className="group flex items-center justify-between gap-4 rounded px-4 py-3 hover:bg-indigo-50 focus-visible:outline-indigo-700"
+                    to={`/g/${groupId}/courses/${course.id}`}>
+                    <span className="min-w-0 break-words">
+                      <span className="block font-semibold text-indigo-900 group-hover:underline">{course.title}</span>
+                      <span className="text-sm text-slate-600">{course.term}{course.modules.length > 0 && ` · ${formatModulesLabel(course.modules)}`}</span>
+                    </span>
+                    <span aria-hidden="true" className="text-xl text-slate-500">›</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p>{canEdit ? 'Добавьте первый курс группы.' : 'Курсов пока нет. Их добавляет владелец или редактор группы.'}</p>}
+          {canEdit && <details open={addingCourse} className="rounded-lg border border-slate-300 bg-white p-4">
+            <summary className="cursor-pointer font-semibold">Добавить курс</summary>
+            <label className="my-4 grid gap-1 text-sm">Способ добавления
+              <select className={fieldClass} value={createMethod} onChange={event => setCreateMethod(event.target.value === 'import' ? 'import' : 'manual')}>
+                <option value="manual">Вручную</option>
+                <option value="import">Импорт из ВШЭ</option>
               </select>
             </label>
-          )}
-        </div>
-
-        {courses === null ? (
-          <p role="status" className="text-slate-600">
-            Загрузка курсов…
-          </p>
-        ) : courses.length === 0 ? (
-          <p className="text-slate-600">В группе пока нет курсов.</p>
-        ) : null}
-
-        {canEdit && (
-          <form
-            className="grid gap-3 rounded-md border border-dashed border-slate-300 p-4 md:grid-cols-2"
-            onSubmit={(e) => void createCourse(e)}
-          >
-            <h3 className="text-base font-semibold md:col-span-2">Добавить курс</h3>
-            <input
-              className={fieldClass}
-              placeholder="Название дисциплины"
-              value={courseTitle}
-              onChange={(e) => setCourseTitle(e.target.value)}
-              required
-              disabled={busy}
-            />
-            <input
-              className={fieldClass}
-              placeholder="Период / термин"
-              value={courseTerm}
-              onChange={(e) => setCourseTerm(e.target.value)}
-              required
-              disabled={busy}
-            />
-            <input
-              className={fieldClass}
-              type="number"
-              min={0}
-              max={10}
-              step="any"
-              placeholder="Проходной балл"
-              value={passingScore}
-              onChange={(e) => setPassingScore(e.target.value)}
-              required
-              disabled={busy}
-            />
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={gradingSupported}
-                disabled={busy}
-                onChange={(e) => setGradingSupported(e.target.checked)}
-              />
-              Линейная формула поддерживается
-            </label>
-            <div className="md:col-span-2">
-              <button className={buttonClass} disabled={busy}>
-                Создать курс
-              </button>
-            </div>
-          </form>
-        )}
-
-        {selectedCourse && (
-          <div className="rounded-md border border-slate-200 p-4">
-            <CourseStructure
-              repository={repository}
-              userId={identity.userId}
-              course={selectedCourse}
-              canEdit={canEdit}
-              onCourseUpdated={(updated) => {
-                setCourses((current) =>
-                  current
-                    ? current.map((course) => (course.id === updated.id ? updated : course))
-                    : [updated],
-                )
-              }}
-            />
-          </div>
-        )}
-
-        {!canEdit && membership?.role === 'student' && (
-          <p className="text-sm text-slate-600">
-            Редактирование общей структуры доступно owner/editor. Вы видите те же курсы и элементы
-            контроля, что и остальные участники.
-          </p>
-        )}
-      </section>
-
-      {membership && (
-        <p className="mt-8 text-sm text-slate-500">
-          Подсказка: личные оценки и план появятся в зонах C/D/E. Здесь только общая структура.
-          {!canEdit ? null : (
-            <>
-              {' '}
-              <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void reload()}>
-                Обновить данные
-              </button>
-            </>
-          )}
-        </p>
+            {createMethod === 'manual' ? (
+              <form
+                className="grid gap-3 rounded-md border border-dashed border-slate-300 p-4 md:grid-cols-2"
+                onSubmit={(e) => void createCourse(e)}
+              >
+                <label className="grid gap-1 text-sm">Название дисциплины
+                  <input
+                    className={fieldClass}
+                    autoFocus={addingCourse}
+                    value={courseTitle}
+                    onChange={(e) => setCourseTitle(e.target.value)}
+                    required
+                    disabled={busy}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">Учебный период
+                  <input
+                    className={fieldClass}
+                    value={courseTerm}
+                    onChange={(e) => setCourseTerm(e.target.value)}
+                    required
+                    disabled={busy}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">Проходной балл
+                  <input
+                    className={fieldClass}
+                    type="number"
+                    min={0}
+                    max={10}
+                    step="any"
+                    value={passingScore}
+                    onChange={(e) => setPassingScore(e.target.value)}
+                    required
+                    disabled={busy}
+                  />
+                </label>
+                <div className="md:col-span-2">
+                  <button className={buttonClass} disabled={busy}>
+                    Создать курс
+                  </button>
+                </div>
+              </form>
+            ) : <HseCourseImport repository={repository} userId={identity.userId} groupId={groupId}
+              onImported={course => navigate(`/g/${groupId}/courses/${course.id}?view=structure`)} />}
+          </details>}
+          <details className="border-t border-slate-200 pt-3">
+            <summary className="cursor-pointer py-2 text-sm font-medium">Параметры группы</summary>
+            <p className="text-sm text-slate-600">{membership && roleLabel(membership.role)} · участников: {members.length}</p>
+            {canEdit && (
+              <form className="mt-6 space-y-3 rounded-md border border-slate-200 p-4" onSubmit={(e) => void saveGroup(e)}>
+                <input
+                  className={fieldClass}
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                  disabled={busy}
+                  aria-label="Название группы"
+                />
+                <label className="block text-sm text-slate-700">
+                  Специальность
+                  <select
+                    className={`${fieldClass} mt-1`}
+                    value={editSpecialtyChoice}
+                    onChange={(e) => setEditSpecialtyChoice(e.target.value)}
+                    required
+                    disabled={busy}
+                  >
+                    {specialties.map((specialty) => (
+                      <option key={specialty.id} value={specialty.id}>
+                        {specialty.name}
+                      </option>
+                    ))}
+                    <option value={NEW_SPECIALTY}>Новая специальность…</option>
+                  </select>
+                </label>
+                {editSpecialtyChoice === NEW_SPECIALTY && (
+                  <input
+                    className={fieldClass}
+                    value={editSpecialtyName}
+                    onChange={(e) => setEditSpecialtyName(e.target.value)}
+                    required
+                    disabled={busy}
+                    placeholder="Название специальности"
+                    aria-label="Название специальности"
+                  />
+                )}
+                <label className="block text-sm text-slate-700">
+                  Год поступления
+                  <select
+                    className={`${fieldClass} mt-1`}
+                    value={editAdmissionYear}
+                    onChange={(e) => setEditAdmissionYear(Number(e.target.value))}
+                    required
+                    disabled={busy}
+                  >
+                    {yearSelectOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className={buttonClass} disabled={busy}>
+                  Сохранить
+                </button>
+              </form>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void reload()}>Обновить данные</button>
+          </details>
+        </>
       )}
     </main>
   )

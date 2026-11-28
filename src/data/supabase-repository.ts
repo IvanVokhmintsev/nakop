@@ -1,6 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from './repositories'
-import type { Assessment, Course, GroupMember, Profile, StudyCapacity, StudyGroup, UserAssessmentState, UserCourseGoal } from '@/domain/types'
+import type {
+  Assessment,
+  Course,
+  GroupMember,
+  Profile,
+  Specialty,
+  StudyCapacity,
+  StudyGroup,
+  UserAssessmentState,
+  UserCourseGoal,
+} from '@/domain/types'
 import { getSupabase } from '@/lib/supabase'
 import { availableMinutesSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
 import { validateMinutes } from './repository-validation'
@@ -11,12 +21,25 @@ interface ProfileRow {
   created_at: string
 }
 
+interface SpecialtyRow {
+  id: string
+  name: string
+  code: string | null
+}
+
 interface GroupRow {
   id: string
   name: string
-  academic_year: string
+  cohort_id: string
   owner_id: string
   created_at: string
+  specialty_id?: string
+  specialty_name?: string
+  admission_year?: number
+  program_cohorts?: {
+    admission_year: number
+    specialties: { id: string; name: string }
+  } | null
 }
 
 interface MemberRow {
@@ -37,6 +60,7 @@ interface CourseRow extends ChangeAuditRow {
   title: string
   course_key: string | null
   term: string
+  modules: number[] | null
   teacher_name: string | null
   passing_score: number
   grading_supported: boolean
@@ -48,9 +72,11 @@ interface CourseRow extends ChangeAuditRow {
 interface AssessmentRow extends ChangeAuditRow {
   id: string
   course_id: string
+  parent_id: string | null
   title: string
   weight_bps: number
   due_date: string | null
+  module: number | null
   is_required: boolean
   blocking_min_score: number | null
   default_effort_minutes: number | null
@@ -87,8 +113,12 @@ function checked<T>(result: { data: unknown; error: { message: string; code?: st
     if (result.error.code === '22023' || result.error.code === '42501') {
       const safeMessages = [
         'Войдите в аккаунт',
-        'Приглашение недействительно или истекло',
-        'Приглашение может обновить только владелец группы',
+        'Группа не найдена',
+        'Выберите год поступления',
+        'Укажите специальность',
+        'Специальность не найдена',
+        'Проверьте введённые данные',
+        'Изменять группу может только владелец или редактор',
       ]
       throw new Error(safeMessages.includes(result.error.message) ? result.error.message : 'Нет доступа для этой операции')
     }
@@ -105,9 +135,30 @@ function toProfile(row: ProfileRow): Profile {
   return { id: row.id, displayName: row.display_name, createdAt: row.created_at }
 }
 
-function toGroup(row: GroupRow): StudyGroup {
-  return { id: row.id, name: row.name, academicYear: row.academic_year, ownerId: row.owner_id, createdAt: row.created_at }
+function toSpecialty(row: SpecialtyRow): Specialty {
+  return { id: row.id, name: row.name, code: row.code }
 }
+
+function toGroup(row: GroupRow): StudyGroup {
+  const specialtyId = row.specialty_id ?? row.program_cohorts?.specialties.id
+  const specialtyName = row.specialty_name ?? row.program_cohorts?.specialties.name
+  const admissionYear = row.admission_year ?? row.program_cohorts?.admission_year
+  if (!specialtyId || !specialtyName || admissionYear === undefined) {
+    throw new Error('Не удалось загрузить курс группы')
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    cohortId: row.cohort_id,
+    specialtyId,
+    specialtyName,
+    admissionYear,
+    ownerId: row.owner_id,
+    createdAt: row.created_at,
+  }
+}
+
+const groupSelect = 'id,name,cohort_id,owner_id,created_at,program_cohorts!inner(admission_year,specialties!inner(id,name))'
 
 function toMember(row: MemberRow): GroupMember {
   return { groupId: row.group_id, userId: row.user_id, role: row.role, joinedAt: row.joined_at }
@@ -120,6 +171,7 @@ function toCourse(row: CourseRow): Course {
     title: row.title,
     courseKey: row.course_key,
     term: row.term,
+    modules: [...(row.modules ?? [])].sort((a, b) => a - b),
     teacherName: row.teacher_name,
     passingScore: row.passing_score,
     gradingSupported: row.grading_supported,
@@ -135,9 +187,11 @@ function toAssessment(row: AssessmentRow): Assessment {
   return {
     id: row.id,
     courseId: row.course_id,
+    parentId: row.parent_id ?? null,
     title: row.title,
     weightBps: row.weight_bps,
     dueDate: row.due_date,
+    module: row.module,
     isRequired: row.is_required,
     blockingMinScore: row.blocking_min_score,
     defaultEffortMinutes: row.default_effort_minutes,
@@ -175,6 +229,7 @@ function courseFields(input: Partial<UpsertCourseInput>) {
     title: input.title,
     course_key: input.courseKey,
     term: input.term,
+    ...(input.modules !== undefined ? { modules: input.modules } : {}),
     teacher_name: input.teacherName,
     passing_score: input.passingScore,
     grading_supported: input.gradingSupported,
@@ -189,9 +244,11 @@ function assessmentFields(input: Partial<UpsertAssessmentInput>) {
   scoreSchema.nullish().parse(input.blockingMinScore)
   validateMinutes(input.defaultEffortMinutes)
   return {
+    parent_id: input.parentId,
     title: input.title,
     weight_bps: input.weightBps,
     due_date: input.dueDate,
+    ...(input.module !== undefined ? { module: input.module } : {}),
     is_required: input.isRequired,
     blocking_min_score: input.blockingMinScore,
     default_effort_minutes: input.defaultEffortMinutes,
@@ -220,29 +277,57 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       return toProfile(checked<ProfileRow>(await db.from('profiles')
         .upsert({ id: profile.id, display_name: profile.displayName.trim() }).select().single()))
     },
+    async listSpecialties() {
+      return checked<SpecialtyRow[]>(await db.from('specialties').select().order('name').order('id')).map(toSpecialty)
+    },
     async listMyGroups(userId) {
       await requireUser(userId)
       const rows = checked<GroupRow[]>(await db.from('study_groups')
-        .select('*,group_members!inner(user_id)').eq('group_members.user_id', userId).order('created_at'))
+        .select(`${groupSelect},group_members!inner(user_id)`)
+        .eq('group_members.user_id', userId)
+        .order('created_at'))
       return rows.map(toGroup)
+    },
+    async listJoinableGroups(userId) {
+      await requireUser(userId)
+      const [allGroups, mine] = await Promise.all([
+        checked<GroupRow[]>(await db.from('study_groups').select(groupSelect).order('name').order('id')),
+        checked<{ group_id: string }[]>(await db.from('group_members').select('group_id').eq('user_id', userId)),
+      ])
+      const memberIds = new Set(mine.map((row) => row.group_id))
+      return allGroups.filter((row) => !memberIds.has(row.id)).map(toGroup)
     },
     async createGroup(userId, input) {
       await requireUser(userId)
-      const result = checked<{ group: GroupRow; invite_token: string }>(await db.rpc('create_group', {
-        p_name: input.name, p_academic_year: input.academicYear,
+      const result = checked<{ group: GroupRow }>(await db.rpc('create_group', {
+        p_name: input.name,
+        p_admission_year: input.admissionYear,
+        p_specialty_id: input.specialtyId ?? null,
+        p_specialty_name: input.specialtyName ?? null,
       }))
-      return { group: toGroup(result.group), inviteToken: result.invite_token }
+      return { group: toGroup(result.group) }
     },
-    async joinGroup(userId, inviteToken) {
+    async joinGroup(userId, groupId) {
       await requireUser(userId)
       const result = checked<{ group: GroupRow; membership: MemberRow }>(await db.rpc('join_group', {
-        p_invite_token: inviteToken,
+        p_group_id: groupId,
       }))
       return { group: toGroup(result.group), membership: toMember(result.membership) }
     },
-    async rotateInvite(ownerId, groupId) {
-      await requireUser(ownerId)
-      return { inviteToken: checked<string>(await db.rpc('rotate_invite', { p_group_id: groupId })) }
+    async leaveGroup(userId, groupId) {
+      await requireUser(userId)
+      checked(await db.rpc('leave_group', { p_group_id: groupId }))
+    },
+    async updateGroup(userId, groupId, input) {
+      await requireUser(userId)
+      const result = checked<{ group: GroupRow }>(await db.rpc('update_group', {
+        p_group_id: groupId,
+        p_name: input.name,
+        p_admission_year: input.admissionYear,
+        p_specialty_id: input.specialtyId ?? null,
+        p_specialty_name: input.specialtyName ?? null,
+      }))
+      return toGroup(result.group)
     },
     async getMembership(groupId, userId) {
       const row = checked<MemberRow | null>(await db.from('group_members')

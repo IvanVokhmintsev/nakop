@@ -23,9 +23,9 @@ jobs:
       - name: Resolve PR and enable auto-merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
 
@@ -34,19 +34,21 @@ jobs:
             exit 0
           fi
 
-          pr_json="$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/pull_requests" \
-            --jq "[.[] | select(.head.sha == \"$HEAD_SHA\")][0]")"
+          # actions/runs/{id}/pull_requests часто отдаёт 404 для GITHUB_TOKEN
+          # из workflow_run — ищем PR по head-ветке.
+          pr_json="$(gh pr list --repo "$REPO" --state open --head "$HEAD_BRANCH" --json number,isDraft,state,headRefOid \
+            --jq "[.[] | select(.headRefOid == \"$HEAD_SHA\")][0]")"
 
           if [[ -z "$pr_json" || "$pr_json" == "null" ]]; then
-            echo "Skip: no PR found for run $RUN_ID / $HEAD_SHA"
+            echo "Skip: no open PR for $HEAD_BRANCH @ $HEAD_SHA"
             exit 0
           fi
 
           number="$(jq -r '.number' <<<"$pr_json")"
-          draft="$(jq -r '.draft' <<<"$pr_json")"
+          draft="$(jq -r '.isDraft' <<<"$pr_json")"
           state="$(jq -r '.state' <<<"$pr_json")"
 
-          if [[ "$state" != "open" ]]; then
+          if [[ "$state" != "OPEN" ]]; then
             echo "Skip: PR #$number is $state"
             exit 0
           fi
@@ -56,4 +58,4 @@ jobs:
           fi
 
           echo "Queue auto-merge for PR #$number ($HEAD_BRANCH @ $HEAD_SHA)"
-          gh pr merge "$number" --repo "${{ github.repository }}" --auto --squash --delete-branch
+          gh pr merge "$number" --repo "$REPO" --auto --squash --delete-branch
