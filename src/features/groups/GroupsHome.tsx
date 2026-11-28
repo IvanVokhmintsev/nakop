@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
+import { academicYearOptions, currentAcademicYear } from '@/domain/academic-year'
 import type { StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 
@@ -9,21 +10,29 @@ const buttonClass = 'rounded-md bg-slate-900 px-4 py-2 text-white disabled:opaci
 
 export function GroupsHome({ identity }: { identity: AuthIdentity }) {
   const repository = useMemo(() => createRepository(), [])
+  const yearOptions = useMemo(() => academicYearOptions(), [])
   const [groups, setGroups] = useState<StudyGroup[] | null>(null)
+  const [joinable, setJoinable] = useState<StudyGroup[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
-  const [year, setYear] = useState('2025/2026')
-  const [inviteToken, setInviteToken] = useState<string | null>(null)
-  const [joinToken, setJoinToken] = useState('')
+  const [year, setYear] = useState(currentAcademicYear())
+  const [joinGroupId, setJoinGroupId] = useState('')
 
   async function reload() {
     setError('')
     try {
-      setGroups(await repository.listMyGroups(identity.userId))
+      const [mine, catalog] = await Promise.all([
+        repository.listMyGroups(identity.userId),
+        repository.listJoinableGroups(identity.userId),
+      ])
+      setGroups(mine)
+      setJoinable(catalog)
+      setJoinGroupId((current) => (catalog.some((group) => group.id === current) ? current : catalog[0]?.id ?? ''))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить группы')
       setGroups([])
+      setJoinable([])
     }
   }
 
@@ -35,13 +44,11 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
     event.preventDefault()
     setBusy(true)
     setError('')
-    setInviteToken(null)
     try {
-      const result = await repository.createGroup(identity.userId, {
+      await repository.createGroup(identity.userId, {
         name,
         academicYear: year,
       })
-      setInviteToken(result.inviteToken)
       setName('')
       await reload()
     } catch (err) {
@@ -53,11 +60,11 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
 
   async function joinGroup(event: FormEvent) {
     event.preventDefault()
+    if (!joinGroupId) return
     setBusy(true)
     setError('')
     try {
-      await repository.joinGroup(identity.userId, joinToken.trim())
-      setJoinToken('')
+      await repository.joinGroup(identity.userId, joinGroupId)
       await reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось вступить в группу')
@@ -87,7 +94,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
             Загрузка…
           </p>
         ) : groups.length === 0 ? (
-          <p className="mt-2 text-slate-600">Пока нет групп. Создайте или вступите по приглашению.</p>
+          <p className="mt-2 text-slate-600">Пока нет групп. Создайте новую или вступите в существующую.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {groups.map((group) => (
@@ -112,33 +119,48 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
             onChange={(e) => setName(e.target.value)}
             required
           />
-          <input
-            className={fieldClass}
-            placeholder="Учебный год"
-            value={year}
-            onChange={(e) => setYear(e.target.value)}
-            required
-          />
+          <label className="block text-sm text-slate-700">
+            Учебный год
+            <select
+              className={`${fieldClass} mt-1`}
+              value={year}
+              onChange={(e) => setYear(e.target.value)}
+              required
+            >
+              {yearOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
           <button className={buttonClass} disabled={busy}>
             Создать
           </button>
-          {inviteToken && (
-            <p className="break-all rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-              Токен приглашения (сохраните сейчас): {inviteToken}
-            </p>
-          )}
         </form>
 
         <form className="space-y-3" onSubmit={(e) => void joinGroup(e)}>
-          <h2 className="text-lg font-semibold">Вступить по приглашению</h2>
-          <input
-            className={fieldClass}
-            placeholder="Токен приглашения"
-            value={joinToken}
-            onChange={(e) => setJoinToken(e.target.value)}
-            required
-          />
-          <button className={buttonClass} disabled={busy}>
+          <h2 className="text-lg font-semibold">Вступить в группу</h2>
+          {joinable.length === 0 ? (
+            <p className="text-sm text-slate-600">Нет доступных групп для вступления.</p>
+          ) : (
+            <label className="block text-sm text-slate-700">
+              Группа
+              <select
+                className={`${fieldClass} mt-1`}
+                value={joinGroupId}
+                onChange={(e) => setJoinGroupId(e.target.value)}
+                required
+              >
+                {joinable.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name} · {group.academicYear}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button className={buttonClass} disabled={busy || joinable.length === 0}>
             Вступить
           </button>
         </form>

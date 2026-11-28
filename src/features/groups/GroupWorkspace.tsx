@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
 import { canEditGroupStructure } from '@/data/repositories'
+import { academicYearOptions } from '@/domain/academic-year'
 import type { Course, GroupMember, StudyGroup } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 import { CourseStructure } from '@/features/courses'
@@ -18,6 +19,7 @@ export function GroupWorkspace({ identity }: { identity: AuthIdentity }) {
 
 function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; groupId: string }) {
   const repository = useMemo(() => createRepository(), [])
+  const yearOptions = useMemo(() => academicYearOptions(), [])
   const [group, setGroup] = useState<StudyGroup | null>(null)
   const [membership, setMembership] = useState<GroupMember | null>(null)
   const [members, setMembers] = useState<GroupMember[]>([])
@@ -25,14 +27,14 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [inviteToken, setInviteToken] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editYear, setEditYear] = useState('')
   const [courseTitle, setCourseTitle] = useState('')
   const [courseTerm, setCourseTerm] = useState('')
   const [passingScore, setPassingScore] = useState('4')
   const [gradingSupported, setGradingSupported] = useState(true)
 
   const canEdit = canEditGroupStructure(membership?.role)
-  const isOwner = membership?.role === 'owner'
   const selectedCourse = courses?.find((course) => course.id === selectedCourseId) ?? null
 
   async function reload() {
@@ -54,6 +56,8 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         return
       }
       setGroup(found)
+      setEditName(found.name)
+      setEditYear(found.academicYear)
       setMembership(member)
       setMembers(memberList)
       setCourses(courseList)
@@ -72,16 +76,20 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
     void reload()
   }, [identity.userId, groupId])
 
-  async function rotateInvite() {
-    if (!isOwner) return
+  async function saveGroup(event: FormEvent) {
+    event.preventDefault()
+    if (!canEdit) return
     setBusy(true)
     setError('')
-    setInviteToken(null)
     try {
-      const result = await repository.rotateInvite(identity.userId, groupId)
-      setInviteToken(result.inviteToken)
+      const updated = await repository.updateGroup(identity.userId, groupId, {
+        name: editName,
+        academicYear: editYear,
+      })
+      setGroup(updated)
+      setCourseTerm((current) => (current === group?.academicYear ? updated.academicYear : current))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось обновить приглашение')
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить группу')
     } finally {
       setBusy(false)
     }
@@ -109,6 +117,12 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
       setBusy(false)
     }
   }
+
+  const yearSelectOptions = useMemo(() => {
+    const options = [...yearOptions]
+    if (editYear && !options.includes(editYear)) options.unshift(editYear)
+    return options
+  }, [yearOptions, editYear])
 
   if (!groupId) {
     return (
@@ -148,21 +162,37 @@ function GroupWorkspaceView({ identity, groupId }: { identity: AuthIdentity; gro
         </p>
       )}
 
-      {isOwner && (
-        <section className="mt-6 space-y-3 rounded-md border border-slate-200 p-4">
-          <h2 className="text-lg font-semibold">Приглашение</h2>
-          <p className="text-sm text-slate-600">
-            Токен показывается только при создании или ротации. Хранится только хеш.
-          </p>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void rotateInvite()}>
-            Обновить токен приглашения
+      {canEdit && group && (
+        <form className="mt-6 space-y-3 rounded-md border border-slate-200 p-4" onSubmit={(e) => void saveGroup(e)}>
+          <h2 className="text-lg font-semibold">Параметры группы</h2>
+          <input
+            className={fieldClass}
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            required
+            disabled={busy}
+            aria-label="Название группы"
+          />
+          <label className="block text-sm text-slate-700">
+            Учебный год
+            <select
+              className={`${fieldClass} mt-1`}
+              value={editYear}
+              onChange={(e) => setEditYear(e.target.value)}
+              required
+              disabled={busy}
+            >
+              {yearSelectOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className={buttonClass} disabled={busy}>
+            Сохранить
           </button>
-          {inviteToken && (
-            <p className="break-all rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-              Новый токен (сохраните сейчас): {inviteToken}
-            </p>
-          )}
-        </section>
+        </form>
       )}
 
       <section className="mt-8 space-y-4">

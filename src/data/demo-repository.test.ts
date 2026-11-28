@@ -13,7 +13,7 @@ function memoryStorage(): Storage {
   }
 }
 
-describe('single-user demo', () => {
+describe('demo repository', () => {
   it('persists an explicit zero without replacing a missing score', async () => {
     const storage = memoryStorage()
     const repo = createDemoRepository(storage)
@@ -31,20 +31,31 @@ describe('single-user demo', () => {
     const reloaded = createDemoRepository(storage)
     const ids = [graded!.id, pending!.id]
     expect((await reloaded.listAssessmentStates(DEMO_USER_ID, ids)).map(({ actualScore }) => actualScore)).toEqual([0, null])
-    await expect(reloaded.listAssessmentStates('another-user', ids)).rejects.toThrow()
+    await expect(reloaded.listAssessmentStates('another-user', ids)).resolves.toEqual([])
   })
 
-  it('revokes the previous invitation and keeps the owner role', async () => {
+  it('joins by group id without invite tokens and keeps the owner role', async () => {
     const storage = memoryStorage()
     const repo = createDemoRepository(storage)
-    const { group, inviteToken } = await repo.createGroup(DEMO_USER_ID, { name: 'Демо: тест', academicYear: '2026-2027' })
-    expect([...Array(storage.length)].some((_, index) =>
-      storage.getItem(storage.key(index)!)?.includes(inviteToken),
-    )).toBe(false)
-    const rotated = await repo.rotateInvite(DEMO_USER_ID, group.id)
+    const studentId = '11111111-1111-4111-8111-111111111111'
+    const { group } = await repo.createGroup(DEMO_USER_ID, { name: 'Демо: тест', academicYear: '2026/2027' })
 
-    await expect(repo.joinGroup(DEMO_USER_ID, inviteToken)).rejects.toThrow()
-    expect((await repo.joinGroup(DEMO_USER_ID, rotated.inviteToken)).membership.role).toBe('owner')
-    expect(await repo.listMembers(group.id)).toHaveLength(1)
+    expect(await repo.listJoinableGroups(DEMO_USER_ID)).not.toContainEqual(expect.objectContaining({ id: group.id }))
+    expect((await repo.listJoinableGroups(studentId)).some((item) => item.id === group.id)).toBe(true)
+
+    const joined = await repo.joinGroup(studentId, group.id)
+    expect(joined.membership.role).toBe('student')
+    expect((await repo.joinGroup(studentId, group.id)).membership.role).toBe('student')
+    expect(await repo.listMembers(group.id)).toHaveLength(2)
+
+    const updated = await repo.updateGroup(DEMO_USER_ID, group.id, {
+      name: 'Демо: обновлено',
+      academicYear: '2025/2026',
+    })
+    expect(updated).toMatchObject({ name: 'Демо: обновлено', academicYear: '2025/2026' })
+    await expect(repo.updateGroup(studentId, group.id, {
+      name: 'Запрещено',
+      academicYear: '2025/2026',
+    })).rejects.toThrow()
   })
 })

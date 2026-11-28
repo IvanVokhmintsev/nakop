@@ -1,3 +1,4 @@
+import { requireAcademicYear } from '@/domain/academic-year'
 import type { Assessment, Course, GroupMember, Profile, StudyCapacity, StudyGroup, UserAssessmentState, UserCourseGoal } from '@/domain/types'
 import { assessmentStatusSchema, availableMinutesSchema, httpUrlSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
 import type { AdssRepository } from './repositories'
@@ -6,13 +7,12 @@ import { validateMinutes } from './repository-validation'
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001'
 const groupId = '00000000-0000-4000-8000-000000000002'
 const courseId = '00000000-0000-4000-8000-000000000003'
-const storageKey = 'adss-demo-v1'
+const storageKey = 'adss-demo-v2'
 
 interface DemoData {
-  profile: Profile
+  profiles: Record<string, Profile>
   groups: StudyGroup[]
   members: GroupMember[]
-  invites: Record<string, { hash: string; expiresAt: number }>
   courses: Course[]
   assessments: Assessment[]
   goals: UserCourseGoal[]
@@ -25,13 +25,14 @@ function initialData(): DemoData {
   const audit = { updatedBy: DEMO_USER_ID, updatedAt: createdAt }
   const source = { sourceNote: 'Синтетические демо-данные', sourceUrl: null }
   return {
-    profile: { id: DEMO_USER_ID, displayName: 'Демо-студент', createdAt },
-    groups: [{ id: groupId, name: 'Демо ВШБ', academicYear: '2026-2027', ownerId: DEMO_USER_ID, createdAt }],
+    profiles: {
+      [DEMO_USER_ID]: { id: DEMO_USER_ID, displayName: 'Демо-студент', createdAt },
+    },
+    groups: [{ id: groupId, name: 'Демо ВШБ', academicYear: '2026/2027', ownerId: DEMO_USER_ID, createdAt }],
     members: [{ groupId, userId: DEMO_USER_ID, role: 'owner', joinedAt: createdAt }],
-    invites: {},
     courses: [{
       id: courseId, groupId, title: 'Демо: анализ данных', courseKey: 'demo-data-analysis',
-      term: '2026-2027', teacherName: null, passingScore: 4, gradingSupported: true,
+      term: '2026/2027', teacherName: null, passingScore: 4, gradingSupported: true,
       gradingNote: null, ...source, ...audit,
     }],
     assessments: [
@@ -48,8 +49,8 @@ function initialData(): DemoData {
   }
 }
 
-function requireDemoUser(id: string) {
-  if (id !== DEMO_USER_ID) throw new Error('В деморежиме доступен один локальный пользователь')
+function requireUserId(id: string) {
+  if (!id.trim()) throw new Error('Войдите в аккаунт')
 }
 
 function requireRecord<T>(record: T | undefined): T {
@@ -78,9 +79,8 @@ function validDate(value: string) {
   }
 }
 
-
-function audit() {
-  return { updatedBy: DEMO_USER_ID, updatedAt: new Date().toISOString() }
+function audit(userId: string) {
+  return { updatedBy: userId, updatedAt: new Date().toISOString() }
 }
 
 function validateCourse(course: Course) {
@@ -105,17 +105,27 @@ function mergeDefined<T extends object>(current: T, patch: Partial<T>): T {
   return { ...current, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) }
 }
 
-function hex(bytes: Uint8Array) {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+function ensureProfile(data: DemoData, userId: string) {
+  if (!data.profiles[userId]) {
+    data.profiles[userId] = {
+      id: userId,
+      displayName: 'Студент',
+      createdAt: new Date().toISOString(),
+    }
+  }
+  return data.profiles[userId]!
 }
 
-async function hashInvite(token: string) {
-  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))))
+function memberOf(data: DemoData, groupIdValue: string, userId: string) {
+  return data.members.find((member) => member.groupId === groupIdValue && member.userId === userId)
 }
 
-async function newInvite() {
-  const token = hex(crypto.getRandomValues(new Uint8Array(32)))
-  return { token, entry: { hash: await hashInvite(token), expiresAt: Date.now() + 7 * 86400000 } }
+function requireEditor(data: DemoData, groupIdValue: string, userId: string) {
+  const membership = memberOf(data, groupIdValue, userId)
+  if (!membership || (membership.role !== 'owner' && membership.role !== 'editor')) {
+    throw new Error('Нет доступа для этой операции')
+  }
+  return membership
 }
 
 export function createDemoRepository(storage: Storage = localStorage): AdssRepository {
@@ -134,136 +144,165 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
 
   return {
     async getProfile(userId) {
-      requireDemoUser(userId)
-      return read().profile
+      requireUserId(userId)
+      return read().profiles[userId] ?? null
     },
     async upsertProfile(profile) {
-      requireDemoUser(profile.id)
+      requireUserId(profile.id)
       return change((data) => {
-        data.profile.displayName = requiredText(profile.displayName, 120)
-        return data.profile
+        const current = ensureProfile(data, profile.id)
+        current.displayName = requiredText(profile.displayName, 120)
+        return current
       })
     },
     async listMyGroups(userId) {
-      requireDemoUser(userId)
-      return read().groups
+      requireUserId(userId)
+      const data = read()
+      const ids = new Set(data.members.filter((member) => member.userId === userId).map((member) => member.groupId))
+      return data.groups.filter((group) => ids.has(group.id))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    },
+    async listJoinableGroups(userId) {
+      requireUserId(userId)
+      const data = read()
+      const ids = new Set(data.members.filter((member) => member.userId === userId).map((member) => member.groupId))
+      return data.groups.filter((group) => !ids.has(group.id))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru') || a.id.localeCompare(b.id))
     },
     async createGroup(userId, input) {
-      requireDemoUser(userId)
+      requireUserId(userId)
       const name = requiredText(input.name, 120)
-      const academicYear = requiredText(input.academicYear, 40)
-      const invite = await newInvite()
+      const academicYear = requireAcademicYear(input.academicYear)
       const group = { id: crypto.randomUUID(), name, academicYear, ownerId: userId, createdAt: new Date().toISOString() }
       return change((data) => {
+        ensureProfile(data, userId)
         data.groups.push(group)
         data.members.push({ groupId: group.id, userId, role: 'owner', joinedAt: group.createdAt })
-        data.invites[group.id] = invite.entry
-        return { group, inviteToken: invite.token }
+        return { group }
       })
     },
-    async joinGroup(userId, inviteToken) {
-      requireDemoUser(userId)
-      const hash = await hashInvite(inviteToken.trim())
-      const data = read()
-      const group = data.groups.find(({ id }) => {
-        const invite = data.invites[id]
-        return invite?.hash === hash && invite.expiresAt > Date.now()
-      })
-      if (!group) throw new Error('Приглашение недействительно или истекло')
-      const membership = requireRecord(data.members.find((member) => member.groupId === group.id))
-      return { group, membership }
-    },
-    async rotateInvite(ownerId, groupId) {
-      requireDemoUser(ownerId)
-      const invite = await newInvite()
+    async joinGroup(userId, joinGroupId) {
+      requireUserId(userId)
       return change((data) => {
-        requireRecord(data.groups.find((group) => group.id === groupId))
-        data.invites[groupId] = invite.entry
-        return { inviteToken: invite.token }
+        ensureProfile(data, userId)
+        const group = requireRecord(data.groups.find((item) => item.id === joinGroupId))
+        const existing = memberOf(data, group.id, userId)
+        if (!existing) {
+          data.members.push({
+            groupId: group.id,
+            userId,
+            role: 'student',
+            joinedAt: new Date().toISOString(),
+          })
+        }
+        const membership = requireRecord(memberOf(data, group.id, userId))
+        return { group, membership }
       })
     },
-    async getMembership(groupId, userId) {
-      return read().members.find((member) => member.groupId === groupId && member.userId === userId) ?? null
+    async updateGroup(userId, targetGroupId, input) {
+      requireUserId(userId)
+      const name = requiredText(input.name, 120)
+      const academicYear = requireAcademicYear(input.academicYear)
+      return change((data) => {
+        requireEditor(data, targetGroupId, userId)
+        const group = requireRecord(data.groups.find((item) => item.id === targetGroupId))
+        group.name = name
+        group.academicYear = academicYear
+        return group
+      })
     },
-    async listMembers(groupId) {
-      return read().members.filter((member) => member.groupId === groupId)
+    async getMembership(targetGroupId, userId) {
+      return memberOf(read(), targetGroupId, userId) ?? null
     },
-    async listCourses(groupId) {
-      return read().courses.filter((course) => course.groupId === groupId)
+    async listMembers(targetGroupId) {
+      return read().members.filter((member) => member.groupId === targetGroupId)
+        .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt) || a.userId.localeCompare(b.userId))
+    },
+    async listCourses(targetGroupId) {
+      return read().courses.filter((course) => course.groupId === targetGroupId)
         .sort((a, b) => a.title.localeCompare(b.title, 'ru') || a.id.localeCompare(b.id))
     },
     async createCourse(editorId, input) {
-      requireDemoUser(editorId)
+      requireUserId(editorId)
       const course = validateCourse({
         id: crypto.randomUUID(), groupId: input.groupId, title: input.title, term: input.term,
         passingScore: input.passingScore, gradingSupported: input.gradingSupported,
         courseKey: input.courseKey ?? null, teacherName: input.teacherName ?? null,
         gradingNote: input.gradingNote ?? null, sourceNote: input.sourceNote ?? null,
-        sourceUrl: input.sourceUrl ?? null, ...audit(),
+        sourceUrl: input.sourceUrl ?? null, ...audit(editorId),
       })
       return change((data) => {
+        requireEditor(data, course.groupId, editorId)
         requireRecord(data.groups.find((group) => group.id === course.groupId))
         data.courses.push(course)
         return course
       })
     },
-    async updateCourse(editorId, courseId, { groupId, ...patch }) {
-      requireDemoUser(editorId)
+    async updateCourse(editorId, targetCourseId, { groupId: nextGroupId, ...patch }) {
+      requireUserId(editorId)
       return change((data) => {
-        const current = requireRecord(data.courses.find((course) => course.id === courseId))
-        if (groupId !== undefined && groupId !== current.groupId) throw new Error('Нельзя перенести курс в другую группу')
+        const current = requireRecord(data.courses.find((course) => course.id === targetCourseId))
+        requireEditor(data, current.groupId, editorId)
+        if (nextGroupId !== undefined && nextGroupId !== current.groupId) throw new Error('Нельзя перенести курс в другую группу')
         if (Object.values(patch).every((value) => value === undefined)) throw new Error('Не указаны поля курса')
-        const course = validateCourse({ ...mergeDefined(current, patch), ...audit() })
-        return replace(data.courses, course, (row) => row.id === courseId)
+        const course = validateCourse({ ...mergeDefined(current, patch), ...audit(editorId) })
+        return replace(data.courses, course, (row) => row.id === targetCourseId)
       })
     },
-    async listAssessments(courseId) {
-      return read().assessments.filter((assessment) => assessment.courseId === courseId)
+    async listAssessments(targetCourseId) {
+      return read().assessments.filter((assessment) => assessment.courseId === targetCourseId)
         .sort((a, b) => (a.dueDate ?? '99999').localeCompare(b.dueDate ?? '99999') || a.id.localeCompare(b.id))
     },
     async createAssessment(editorId, input) {
-      requireDemoUser(editorId)
+      requireUserId(editorId)
       const assessment = validateAssessment({
         id: crypto.randomUUID(), courseId: input.courseId, title: input.title,
         weightBps: input.weightBps, isRequired: input.isRequired, dueDate: input.dueDate ?? null,
         blockingMinScore: input.blockingMinScore ?? null, defaultEffortMinutes: input.defaultEffortMinutes ?? null,
-        sourceNote: input.sourceNote ?? null, sourceUrl: input.sourceUrl ?? null, ...audit(),
+        sourceNote: input.sourceNote ?? null, sourceUrl: input.sourceUrl ?? null, ...audit(editorId),
       })
       return change((data) => {
-        requireRecord(data.courses.find((course) => course.id === assessment.courseId))
+        const course = requireRecord(data.courses.find((item) => item.id === assessment.courseId))
+        requireEditor(data, course.groupId, editorId)
         data.assessments.push(assessment)
         return assessment
       })
     },
-    async updateAssessment(editorId, assessmentId, { courseId, ...patch }) {
-      requireDemoUser(editorId)
+    async updateAssessment(editorId, assessmentId, { courseId: nextCourseId, ...patch }) {
+      requireUserId(editorId)
       return change((data) => {
         const current = requireRecord(data.assessments.find((assessment) => assessment.id === assessmentId))
-        if (courseId !== undefined && courseId !== current.courseId) throw new Error('Нельзя перенести задание в другой курс')
+        const course = requireRecord(data.courses.find((item) => item.id === current.courseId))
+        requireEditor(data, course.groupId, editorId)
+        if (nextCourseId !== undefined && nextCourseId !== current.courseId) throw new Error('Нельзя перенести задание в другой курс')
         if (Object.values(patch).every((value) => value === undefined)) throw new Error('Не указаны поля задания')
-        const assessment = validateAssessment({ ...mergeDefined(current, patch), ...audit() })
+        const assessment = validateAssessment({ ...mergeDefined(current, patch), ...audit(editorId) })
         return replace(data.assessments, assessment, (row) => row.id === assessmentId)
       })
     },
-    async getGoal(userId, courseId) {
-      requireDemoUser(userId)
-      return read().goals.find((goal) => goal.courseId === courseId) ?? null
+    async getGoal(userId, targetCourseId) {
+      requireUserId(userId)
+      return read().goals.find((goal) => goal.userId === userId && goal.courseId === targetCourseId) ?? null
     },
-    async upsertGoal(userId, courseId, targetScore) {
-      requireDemoUser(userId)
+    async upsertGoal(userId, targetCourseId, targetScore) {
+      requireUserId(userId)
       scoreSchema.parse(targetScore)
       return change((data) => {
-        requireRecord(data.courses.find((course) => course.id === courseId))
-        return replace(data.goals, { userId, courseId, targetScore }, (goal) => goal.courseId === courseId)
+        requireRecord(data.courses.find((course) => course.id === targetCourseId))
+        return replace(
+          data.goals,
+          { userId, courseId: targetCourseId, targetScore },
+          (goal) => goal.userId === userId && goal.courseId === targetCourseId,
+        )
       })
     },
     async listAssessmentStates(userId, assessmentIds) {
-      requireDemoUser(userId)
+      requireUserId(userId)
       const ids = new Set(assessmentIds)
-      return read().states.filter((state) => ids.has(state.assessmentId))
+      return read().states.filter((state) => state.userId === userId && ids.has(state.assessmentId))
     },
     async upsertAssessmentState(userId, state) {
-      requireDemoUser(userId)
+      requireUserId(userId)
       assessmentStatusSchema.parse(state.status)
       scoreSchema.nullable().parse(state.actualScore)
       scoreSchema.nullable().parse(state.expectedScore)
@@ -275,21 +314,29 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       const entry = { ...state, userId, updatedAt: new Date(state.updatedAt ?? Date.now()).toISOString() }
       return change((data) => {
         requireRecord(data.assessments.find((assessment) => assessment.id === state.assessmentId))
-        return replace(data.states, entry, (row) => row.assessmentId === state.assessmentId)
+        return replace(
+          data.states,
+          entry,
+          (row) => row.userId === userId && row.assessmentId === state.assessmentId,
+        )
       })
     },
     async listCapacity(userId, fromDate, toDate) {
-      requireDemoUser(userId)
+      requireUserId(userId)
       validDate(fromDate)
       validDate(toDate)
-      return read().capacity.filter((entry) => entry.date >= fromDate && entry.date <= toDate)
+      return read().capacity.filter((entry) => entry.userId === userId && entry.date >= fromDate && entry.date <= toDate)
         .sort((a, b) => a.date.localeCompare(b.date))
     },
     async upsertCapacity(userId, date, availableMinutes) {
-      requireDemoUser(userId)
+      requireUserId(userId)
       validDate(date)
       availableMinutesSchema.parse(availableMinutes)
-      return change((data) => replace(data.capacity, { userId, date, availableMinutes }, (entry) => entry.date === date))
+      return change((data) => replace(
+        data.capacity,
+        { userId, date, availableMinutes },
+        (entry) => entry.userId === userId && entry.date === date,
+      ))
     },
   }
 }

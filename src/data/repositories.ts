@@ -22,7 +22,6 @@ export interface CreateGroupInput {
 
 export interface CreateGroupResult {
   group: StudyGroup
-  inviteToken: string
 }
 
 export interface JoinGroupResult {
@@ -60,9 +59,11 @@ export interface AdssRepository {
   upsertProfile(profile: Pick<Profile, 'id' | 'displayName'>): Promise<Profile>
 
   listMyGroups(userId: string): Promise<StudyGroup[]>
+  /** Groups the user can join (signed-in catalog; excludes memberships). */
+  listJoinableGroups(userId: string): Promise<StudyGroup[]>
   createGroup(userId: string, input: CreateGroupInput): Promise<CreateGroupResult>
-  joinGroup(userId: string, inviteToken: string): Promise<JoinGroupResult>
-  rotateInvite(ownerId: string, groupId: string): Promise<{ inviteToken: string }>
+  joinGroup(userId: string, groupId: string): Promise<JoinGroupResult>
+  updateGroup(userId: string, groupId: string, input: CreateGroupInput): Promise<StudyGroup>
   getMembership(groupId: string, userId: string): Promise<GroupMember | null>
   listMembers(groupId: string): Promise<GroupMember[]>
 
