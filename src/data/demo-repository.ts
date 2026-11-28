@@ -20,7 +20,7 @@ const specialtyId = '00000000-0000-4000-8000-000000000010'
 const cohortId = '00000000-0000-4000-8000-000000000011'
 const groupId = '00000000-0000-4000-8000-000000000002'
 const courseId = '00000000-0000-4000-8000-000000000003'
-const storageKey = 'adss-demo-v3'
+const storageKey = 'adss-demo-v4'
 
 interface DemoData {
   profiles: Record<string, Profile>
@@ -62,12 +62,34 @@ function initialData(): DemoData {
       gradingNote: null, ...source, ...audit,
     }],
     assessments: [
-      { title: 'Контрольная', weightBps: 3000, defaultEffortMinutes: 60, blockingMinScore: null },
-      { title: 'Проект', weightBps: 3000, defaultEffortMinutes: 180, blockingMinScore: null },
-      { title: 'Экзамен', weightBps: 4000, defaultEffortMinutes: 120, blockingMinScore: 4 },
+      {
+        title: 'Контрольная',
+        weightBps: 3000,
+        defaultEffortMinutes: 60,
+        blockingMinScore: null,
+        dueDate: '2026-11-30',
+      },
+      {
+        title: 'Проект',
+        weightBps: 3000,
+        defaultEffortMinutes: 180,
+        blockingMinScore: null,
+        dueDate: '2026-12-05',
+      },
+      {
+        title: 'Экзамен',
+        weightBps: 4000,
+        defaultEffortMinutes: 120,
+        blockingMinScore: 4,
+        dueDate: '2026-12-20',
+      },
     ].map((assessment, index) => ({
-      id: `00000000-0000-4000-8000-00000000000${index + 4}`, courseId, dueDate: null,
-      isRequired: true, ...assessment, ...source, ...audit,
+      id: `00000000-0000-4000-8000-00000000000${index + 4}`,
+      courseId,
+      isRequired: true,
+      ...assessment,
+      ...source,
+      ...audit,
     })),
     goals: [],
     states: [],

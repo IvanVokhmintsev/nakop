@@ -18,6 +18,12 @@ describe('loadDashboardData', () => {
     expect(data.plan).not.toBeNull()
     expect(data.plan?.incompleteCapacity).toBe(true)
     expect(data.plan?.todayRecommendation).toBeNull()
+    expect(data.upcomingDeadlines.map((item) => item.title)).toEqual([
+      'Контрольная',
+      'Проект',
+      'Экзамен',
+    ])
+    expect(data.upcomingDeadlines[0]?.dueDate).toBe('2026-11-30')
     expect(passStatusLabel('at_risk')).toMatch(/риск/i)
   })
 

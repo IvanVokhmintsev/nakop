@@ -13,6 +13,7 @@ import type {
   StudyPlan,
   UserAssessmentState,
 } from '@/domain/types'
+import { selectUpcomingDeadlines, type UpcomingDeadline } from './upcoming-deadlines'
 
 export type SetupStepId = 'courses' | 'assessments' | 'grades_or_goals' | 'capacity'
 
@@ -34,6 +35,7 @@ export interface DashboardData {
   membership: GroupMember
   courses: Course[]
   risks: CourseRisk[]
+  upcomingDeadlines: UpcomingDeadline[]
   plan: StudyPlan | null
   setupSteps: SetupStep[]
   incompleteDataWarnings: string[]
@@ -196,6 +198,7 @@ export async function loadDashboardData(
   }
 
   const tasks = bundles.flatMap((bundle) => bundle.tasks)
+  const upcomingDeadlines = selectUpcomingDeadlines(tasks, today)
   const plan =
     courses.length === 0 || assessmentCount === 0
       ? null
@@ -210,6 +213,7 @@ export async function loadDashboardData(
     membership,
     courses,
     risks,
+    upcomingDeadlines,
     plan,
     setupSteps,
     incompleteDataWarnings,
