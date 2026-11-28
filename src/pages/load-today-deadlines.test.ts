@@ -44,13 +44,13 @@ describe('loadTodayDeadlines', () => {
       passingScore: 4,
       gradingSupported: true,
     })
-    await repo.createAssessment(DEMO_USER_ID, {
+    const assessment = await repo.createAssessment(DEMO_USER_ID, {
       courseId: course.id,
       title: 'Дедлайн второй группы',
       weightBps: 10000,
-      dueDate: '2026-12-10',
       isRequired: true,
     })
+    await repo.syncAssessmentPrimaryDueDate(DEMO_USER_ID, assessment.id, '2026-12-10')
 
     const data = await loadTodayDeadlines(repo, DEMO_USER_ID, '2026-11-28')
     expect(data.groups.length).toBeGreaterThanOrEqual(2)

@@ -69,19 +69,22 @@ describe('demo repository', () => {
       title: 'Контрольная',
       weightBps: 10000,
       isRequired: true,
-      dueDate: '2026-12-20',
     })
+    const primary = await repo.syncAssessmentPrimaryDueDate(DEMO_USER_ID, assessment.id, '2026-12-20')
+    expect(primary?.dueDate).toBe('2026-12-20')
 
     const joined = await repo.joinGroup(studentId, group.id)
     expect(joined.membership.role).toBe('editor')
     expect((await repo.joinGroup(studentId, group.id)).membership.role).toBe('editor')
     expect(await repo.listMembers(group.id)).toHaveLength(2)
 
-    const moved = await repo.updateAssessment(studentId, assessment.id, { dueDate: '2026-12-01' })
-    expect(moved.dueDate).toBe('2026-12-01')
-    await expect(repo.updateAssessment('22222222-2222-4222-8222-222222222222', assessment.id, {
-      dueDate: '2026-12-02',
-    })).rejects.toThrow()
+    const moved = await repo.syncAssessmentPrimaryDueDate(studentId, assessment.id, '2026-12-01')
+    expect(moved?.dueDate).toBe('2026-12-01')
+    await expect(repo.syncAssessmentPrimaryDueDate(
+      '22222222-2222-4222-8222-222222222222',
+      assessment.id,
+      '2026-12-02',
+    )).rejects.toThrow()
 
     const updated = await repo.updateGroup(DEMO_USER_ID, group.id, {
       name: 'Демо: обновлено',

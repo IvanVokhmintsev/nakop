@@ -1,8 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from './repositories'
+import type {
+  AdssRepository,
+  UpsertAssessmentInput,
+  UpsertCourseInput,
+  UpsertDeadlineInput,
+} from './repositories'
 import type {
   Assessment,
+  AssessmentDeadlineLink,
+  AssessmentDeadlineRole,
   Course,
+  Deadline,
   GroupMember,
   Profile,
   Specialty,
@@ -75,13 +83,27 @@ interface AssessmentRow extends ChangeAuditRow {
   parent_id: string | null
   title: string
   weight_bps: number
-  due_date: string | null
   module: number | null
   is_required: boolean
   blocking_min_score: number | null
   default_effort_minutes: number | null
   source_note: string | null
   source_url: string | null
+}
+
+interface DeadlineRow extends ChangeAuditRow {
+  id: string
+  course_id: string
+  title: string
+  due_date: string
+  source_note: string | null
+  source_url: string | null
+}
+
+interface AssessmentDeadlineRow {
+  assessment_id: string
+  deadline_id: string
+  role: AssessmentDeadlineRole
 }
 
 interface GoalRow {
@@ -190,7 +212,6 @@ function toAssessment(row: AssessmentRow): Assessment {
     parentId: row.parent_id ?? null,
     title: row.title,
     weightBps: row.weight_bps,
-    dueDate: row.due_date,
     module: row.module,
     isRequired: row.is_required,
     blockingMinScore: row.blocking_min_score,
@@ -199,6 +220,27 @@ function toAssessment(row: AssessmentRow): Assessment {
     sourceUrl: row.source_url,
     updatedBy: row.updated_by,
     updatedAt: row.updated_at,
+  }
+}
+
+function toDeadline(row: DeadlineRow): Deadline {
+  return {
+    id: row.id,
+    courseId: row.course_id,
+    title: row.title,
+    dueDate: row.due_date,
+    sourceNote: row.source_note,
+    sourceUrl: row.source_url,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  }
+}
+
+function toAssessmentDeadlineLink(row: AssessmentDeadlineRow): AssessmentDeadlineLink {
+  return {
+    assessmentId: row.assessment_id,
+    deadlineId: row.deadline_id,
+    role: row.role,
   }
 }
 
@@ -247,13 +289,22 @@ function assessmentFields(input: Partial<UpsertAssessmentInput>) {
     parent_id: input.parentId,
     title: input.title,
     weight_bps: input.weightBps,
-    due_date: input.dueDate,
     ...(input.module !== undefined ? { module: input.module } : {}),
     is_required: input.isRequired,
     blocking_min_score: input.blockingMinScore,
     default_effort_minutes: input.defaultEffortMinutes,
     source_note: input.sourceNote,
     source_url: input.sourceUrl,
+  }
+}
+
+function deadlineFields(input: Partial<UpsertDeadlineInput>) {
+  return {
+    title: input.title,
+    due_date: input.dueDate,
+    source_note: input.sourceNote,
+    source_url: input.sourceUrl,
+    ...(input.courseId !== undefined ? { course_id: input.courseId } : {}),
   }
 }
 
@@ -357,7 +408,7 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
     },
     async listAssessments(courseId) {
       return checked<AssessmentRow[]>(await db.from('assessments').select().eq('course_id', courseId)
-        .order('due_date', { nullsFirst: false }).order('id')).map(toAssessment)
+        .order('title').order('id')).map(toAssessment)
     },
     async createAssessment(editorId, input) {
       await requireUser(editorId)
@@ -371,6 +422,94 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       const query = db.from('assessments').update(fields).eq('id', assessmentId)
       if (patch.courseId !== undefined) query.eq('course_id', patch.courseId)
       return toAssessment(checked<AssessmentRow>(await query.select().single()))
+    },
+    async listDeadlines(courseId) {
+      return checked<DeadlineRow[]>(await db.from('deadlines').select().eq('course_id', courseId)
+        .order('due_date').order('title').order('id')).map(toDeadline)
+    },
+    async createDeadline(editorId, input) {
+      await requireUser(editorId)
+      return toDeadline(checked<DeadlineRow>(await db.from('deadlines')
+        .insert({ course_id: input.courseId, ...deadlineFields(input) }).select().single()))
+    },
+    async updateDeadline(editorId, deadlineId, patch) {
+      await requireUser(editorId)
+      const fields = deadlineFields(patch)
+      if (Object.values(fields).every((value) => value === undefined)) throw new Error('Не указаны поля дедлайна')
+      const query = db.from('deadlines').update(fields).eq('id', deadlineId)
+      if (patch.courseId !== undefined) query.eq('course_id', patch.courseId)
+      return toDeadline(checked<DeadlineRow>(await query.select().single()))
+    },
+    async deleteDeadline(editorId, deadlineId) {
+      await requireUser(editorId)
+      checked(await db.from('deadlines').delete().eq('id', deadlineId))
+    },
+    async listAssessmentDeadlineLinks(assessmentIds) {
+      if (assessmentIds.length === 0) return []
+      return checked<AssessmentDeadlineRow[]>(
+        await db.from('assessment_deadlines').select().in('assessment_id', assessmentIds),
+      ).map(toAssessmentDeadlineLink)
+    },
+    async linkAssessmentDeadline(editorId, assessmentId, deadlineId, role: AssessmentDeadlineRole = 'primary') {
+      await requireUser(editorId)
+      if (role === 'primary') {
+        checked(await db.from('assessment_deadlines').delete()
+          .eq('assessment_id', assessmentId).eq('role', 'primary').neq('deadline_id', deadlineId))
+      }
+      return toAssessmentDeadlineLink(checked<AssessmentDeadlineRow>(
+        await db.from('assessment_deadlines')
+          .upsert({ assessment_id: assessmentId, deadline_id: deadlineId, role })
+          .select()
+          .single(),
+      ))
+    },
+    async unlinkAssessmentDeadline(editorId, assessmentId, deadlineId) {
+      await requireUser(editorId)
+      checked(await db.from('assessment_deadlines').delete()
+        .eq('assessment_id', assessmentId).eq('deadline_id', deadlineId))
+    },
+    async syncAssessmentPrimaryDueDate(editorId, assessmentId, dueDate) {
+      await requireUser(editorId)
+      const assessment = toAssessment(checked<AssessmentRow>(
+        await db.from('assessments').select().eq('id', assessmentId).single(),
+      ))
+      const links = checked<AssessmentDeadlineRow[]>(
+        await db.from('assessment_deadlines').select()
+          .eq('assessment_id', assessmentId).eq('role', 'primary'),
+      )
+      const primary = links[0] ?? null
+      if (dueDate === null) {
+        if (!primary) return null
+        checked(await db.from('assessment_deadlines').delete()
+          .eq('assessment_id', assessmentId).eq('deadline_id', primary.deadline_id))
+        const remaining = checked<AssessmentDeadlineRow[]>(
+          await db.from('assessment_deadlines').select().eq('deadline_id', primary.deadline_id),
+        )
+        if (remaining.length === 0) {
+          checked(await db.from('deadlines').delete().eq('id', primary.deadline_id))
+        }
+        return null
+      }
+      if (primary) {
+        return toDeadline(checked<DeadlineRow>(await db.from('deadlines')
+          .update({ due_date: dueDate })
+          .eq('id', primary.deadline_id)
+          .select()
+          .single()))
+      }
+      const deadline = toDeadline(checked<DeadlineRow>(await db.from('deadlines').insert({
+        course_id: assessment.courseId,
+        title: assessment.title,
+        due_date: dueDate,
+        source_note: assessment.sourceNote,
+        source_url: assessment.sourceUrl,
+      }).select().single()))
+      checked(await db.from('assessment_deadlines').insert({
+        assessment_id: assessmentId,
+        deadline_id: deadline.id,
+        role: 'primary',
+      }))
+      return deadline
     },
     async getGoal(userId, courseId) {
       await requireUser(userId)

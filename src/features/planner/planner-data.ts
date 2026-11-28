@@ -1,3 +1,4 @@
+import { loadCourseSchedule } from '@/data/course-schedule'
 import type { AdssRepository } from '@/data/repositories'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { horizonDates } from '@/domain/scheduling'
@@ -25,8 +26,8 @@ export async function loadPlannerData(repo: AdssRepository, userId: string, grou
   ])
 
   const courseData = await Promise.all(courses.map(async (course) => {
-    const [assessments, goal] = await Promise.all([
-      repo.listAssessments(course.id),
+    const [{ assessments, dueDateByAssessmentId }, goal] = await Promise.all([
+      loadCourseSchedule(repo, course.id),
       repo.getGoal(userId, course.id),
     ])
     // MVP: flat control items; nested parentId rows are ignored if present.
@@ -69,7 +70,7 @@ export async function loadPlannerData(repo: AdssRepository, userId: string, grou
         expectedScore,
         courseId: course.id,
         courseTitle: course.title,
-        dueDate: assessment.dueDate,
+        dueDate: dueDateByAssessmentId.get(assessment.id) ?? null,
         gradingSupported: summary.valid,
         passingScore: course.passingScore,
         targetScore,

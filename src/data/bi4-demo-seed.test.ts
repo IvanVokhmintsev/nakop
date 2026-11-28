@@ -53,6 +53,11 @@ describe('BI 4th-year demo seed', () => {
     expect(seedSql).toContain(BI4_SPECIALTY_NAME)
     expect(seedSql).not.toContain('Демо ВШБ')
     expect(seedSql).not.toContain('default_effort_minutes')
+    expect(seedSql).toContain('insert into public.deadlines')
+    expect(seedSql).toContain('insert into public.assessment_deadlines')
+    expect(seedSql).toContain(
+      'insert into public.assessments (\n  id, course_id, title, weight_bps, is_required, module, blocking_min_score, source_note, source_url, updated_by',
+    )
     for (const course of BI4_COURSES) {
       expect(seedSql).toContain(course.title)
     }

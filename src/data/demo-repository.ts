@@ -2,7 +2,10 @@ import { requireAdmissionYear, requireSpecialtyName } from '@/domain/admission-y
 import { requireHseModules } from '@/domain/hse-modules'
 import type {
   Assessment,
+  AssessmentDeadlineLink,
+  AssessmentDeadlineRole,
   Course,
+  Deadline,
   GroupMember,
   Profile,
   ProgramCohort,
@@ -30,7 +33,7 @@ import type { AdssRepository, CreateGroupInput } from './repositories'
 import { validateMinutes } from './repository-validation'
 
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001'
-const storageKey = 'adss-demo-v8'
+const storageKey = 'adss-demo-v9'
 
 interface DemoData {
   profiles: Record<string, Profile>
@@ -40,6 +43,8 @@ interface DemoData {
   members: GroupMember[]
   courses: Course[]
   assessments: Assessment[]
+  deadlines: Deadline[]
+  assessmentDeadlines: AssessmentDeadlineLink[]
   goals: UserCourseGoal[]
   states: UserAssessmentState[]
   capacity: StudyCapacity[]
@@ -86,7 +91,6 @@ function initialData(): DemoData {
       parentId: null,
       title: assessment.title,
       weightBps: assessment.weightBps,
-      dueDate: assessment.dueDate,
       module: assessment.module,
       isRequired: true,
       blockingMinScore: assessment.blockingMinScore,
@@ -94,6 +98,20 @@ function initialData(): DemoData {
       sourceNote: BI4_SOURCE_NOTE,
       sourceUrl: course.sourceUrl,
       ...audit,
+    }))),
+    deadlines: BI4_COURSES.flatMap((course) => course.assessments.map((assessment) => ({
+      id: `deadline-${assessment.id}`,
+      courseId: course.id,
+      title: assessment.title,
+      dueDate: assessment.dueDate,
+      sourceNote: BI4_SOURCE_NOTE,
+      sourceUrl: course.sourceUrl,
+      ...audit,
+    }))),
+    assessmentDeadlines: BI4_COURSES.flatMap((course) => course.assessments.map((assessment) => ({
+      assessmentId: assessment.id,
+      deadlineId: `deadline-${assessment.id}`,
+      role: 'primary' as const,
     }))),
     goals: [],
     states: [],
@@ -155,12 +173,32 @@ function assertValidParent(existing: Assessment[], assessment: Assessment) {
 function validateAssessment(assessment: Assessment) {
   requiredText(assessment.title)
   weightBpsSchema.parse(assessment.weightBps)
-  if (assessment.dueDate !== null) validDate(assessment.dueDate)
   if (assessment.module !== null) requireHseModules([assessment.module])
   if (assessment.blockingMinScore !== null) scoreSchema.parse(assessment.blockingMinScore)
   if (assessment.sourceUrl !== null) httpUrlSchema.parse(assessment.sourceUrl)
   validateMinutes(assessment.defaultEffortMinutes)
   return assessment
+}
+
+function validateDeadline(deadline: Deadline) {
+  requiredText(deadline.title)
+  validDate(deadline.dueDate)
+  if (deadline.sourceUrl !== null) httpUrlSchema.parse(deadline.sourceUrl)
+  return deadline
+}
+
+function requireAssessmentEditor(data: DemoData, assessmentId: string, editorId: string) {
+  const assessment = requireRecord(data.assessments.find((item) => item.id === assessmentId))
+  const course = requireRecord(data.courses.find((item) => item.id === assessment.courseId))
+  requireEditor(data, course.groupId, editorId)
+  return { assessment, course }
+}
+
+function requireDeadlineEditor(data: DemoData, deadlineId: string, editorId: string) {
+  const deadline = requireRecord(data.deadlines.find((item) => item.id === deadlineId))
+  const course = requireRecord(data.courses.find((item) => item.id === deadline.courseId))
+  requireEditor(data, course.groupId, editorId)
+  return { deadline, course }
 }
 
 function mergeDefined<T extends object>(current: T, patch: Partial<T>): T {
@@ -390,7 +428,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     },
     async listAssessments(targetCourseId) {
       return read().assessments.filter((assessment) => assessment.courseId === targetCourseId)
-        .sort((a, b) => (a.dueDate ?? '99999').localeCompare(b.dueDate ?? '99999') || a.id.localeCompare(b.id))
+        .sort((a, b) => a.title.localeCompare(b.title, 'ru') || a.id.localeCompare(b.id))
     },
     async createAssessment(editorId, input) {
       requireUserId(editorId)
@@ -401,7 +439,6 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         title: input.title,
         weightBps: input.weightBps,
         isRequired: input.isRequired,
-        dueDate: input.dueDate ?? null,
         module: input.module ?? null,
         blockingMinScore: input.blockingMinScore ?? null,
         defaultEffortMinutes: input.defaultEffortMinutes ?? null,
@@ -431,6 +468,132 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
           assessment,
         )
         return replace(data.assessments, assessment, (row) => row.id === assessmentId)
+      })
+    },
+    async listDeadlines(targetCourseId) {
+      return read().deadlines.filter((deadline) => deadline.courseId === targetCourseId)
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title, 'ru') || a.id.localeCompare(b.id))
+    },
+    async createDeadline(editorId, input) {
+      requireUserId(editorId)
+      const deadline = validateDeadline({
+        id: crypto.randomUUID(),
+        courseId: input.courseId,
+        title: input.title,
+        dueDate: input.dueDate,
+        sourceNote: input.sourceNote ?? null,
+        sourceUrl: input.sourceUrl ?? null,
+        ...audit(editorId),
+      })
+      return change((data) => {
+        const course = requireRecord(data.courses.find((item) => item.id === deadline.courseId))
+        requireEditor(data, course.groupId, editorId)
+        data.deadlines.push(deadline)
+        return deadline
+      })
+    },
+    async updateDeadline(editorId, deadlineId, { courseId: nextCourseId, ...patch }) {
+      requireUserId(editorId)
+      return change((data) => {
+        const { deadline: current, course } = requireDeadlineEditor(data, deadlineId, editorId)
+        if (nextCourseId !== undefined && nextCourseId !== current.courseId) {
+          throw new Error('Нельзя перенести дедлайн в другой курс')
+        }
+        if (Object.values(patch).every((value) => value === undefined)) throw new Error('Не указаны поля дедлайна')
+        void course
+        const deadline = validateDeadline({ ...mergeDefined(current, patch), ...audit(editorId) })
+        return replace(data.deadlines, deadline, (row) => row.id === deadlineId)
+      })
+    },
+    async deleteDeadline(editorId, deadlineId) {
+      requireUserId(editorId)
+      change((data) => {
+        requireDeadlineEditor(data, deadlineId, editorId)
+        data.deadlines = data.deadlines.filter((row) => row.id !== deadlineId)
+        data.assessmentDeadlines = data.assessmentDeadlines.filter((row) => row.deadlineId !== deadlineId)
+        return null
+      })
+    },
+    async listAssessmentDeadlineLinks(assessmentIds) {
+      const ids = new Set(assessmentIds)
+      return read().assessmentDeadlines.filter((link) => ids.has(link.assessmentId))
+    },
+    async linkAssessmentDeadline(editorId, assessmentId, deadlineId, role: AssessmentDeadlineRole = 'primary') {
+      requireUserId(editorId)
+      return change((data) => {
+        const { assessment } = requireAssessmentEditor(data, assessmentId, editorId)
+        const deadline = requireRecord(data.deadlines.find((item) => item.id === deadlineId))
+        if (deadline.courseId !== assessment.courseId) {
+          throw new Error('Дедлайн и элемент контроля должны быть в одном курсе')
+        }
+        if (role === 'primary') {
+          data.assessmentDeadlines = data.assessmentDeadlines.filter(
+            (row) => !(row.assessmentId === assessmentId && row.role === 'primary' && row.deadlineId !== deadlineId),
+          )
+        }
+        const link: AssessmentDeadlineLink = { assessmentId, deadlineId, role }
+        return replace(
+          data.assessmentDeadlines,
+          link,
+          (row) => row.assessmentId === assessmentId && row.deadlineId === deadlineId,
+        )
+      })
+    },
+    async unlinkAssessmentDeadline(editorId, assessmentId, deadlineId) {
+      requireUserId(editorId)
+      change((data) => {
+        requireAssessmentEditor(data, assessmentId, editorId)
+        data.assessmentDeadlines = data.assessmentDeadlines.filter(
+          (row) => !(row.assessmentId === assessmentId && row.deadlineId === deadlineId),
+        )
+        return null
+      })
+    },
+    async syncAssessmentPrimaryDueDate(editorId, assessmentId, dueDate) {
+      requireUserId(editorId)
+      if (dueDate !== null) validDate(dueDate)
+      return change((data) => {
+        const { assessment } = requireAssessmentEditor(data, assessmentId, editorId)
+        const primaryLink = data.assessmentDeadlines.find(
+          (row) => row.assessmentId === assessmentId && row.role === 'primary',
+        )
+        if (dueDate === null) {
+          if (!primaryLink) return null
+          data.assessmentDeadlines = data.assessmentDeadlines.filter(
+            (row) => !(row.assessmentId === assessmentId && row.deadlineId === primaryLink.deadlineId),
+          )
+          const stillLinked = data.assessmentDeadlines.some((row) => row.deadlineId === primaryLink.deadlineId)
+          if (!stillLinked) {
+            data.deadlines = data.deadlines.filter((row) => row.id !== primaryLink.deadlineId)
+          }
+          return null
+        }
+        if (primaryLink) {
+          const current = requireRecord(data.deadlines.find((row) => row.id === primaryLink.deadlineId))
+          const deadline = validateDeadline({
+            ...current,
+            dueDate,
+            title: current.title || assessment.title,
+            ...audit(editorId),
+          })
+          return replace(data.deadlines, deadline, (row) => row.id === deadline.id)
+        }
+        const deadline = validateDeadline({
+          id: crypto.randomUUID(),
+          courseId: assessment.courseId,
+          title: assessment.title,
+          dueDate,
+          sourceNote: assessment.sourceNote,
+          sourceUrl: assessment.sourceUrl,
+          ...audit(editorId),
+        })
+        data.deadlines.push(deadline)
+        data.assessmentDeadlines.push({
+          assessmentId,
+          deadlineId: deadline.id,
+          role: 'primary',
+        })
+        return deadline
       })
     },
     async getGoal(userId, targetCourseId) {

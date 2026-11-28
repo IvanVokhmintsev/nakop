@@ -1,3 +1,4 @@
+import { loadCourseSchedule } from '@/data/course-schedule'
 import type { AdssRepository } from '@/data/repositories'
 import type { StudyGroup } from '@/domain/types'
 import { selectUpcomingDeadlines, type DashboardDeadline } from './load-dashboard-data'
@@ -22,18 +23,22 @@ export async function loadTodayDeadlines(
       const courses = await repo.listCourses(group.id)
       const assessmentsByCourse = await Promise.all(
         courses.map(async (course) => {
-          const assessments = await repo.listAssessments(course.id)
+          const { assessments, dueDateByAssessmentId } = await loadCourseSchedule(repo, course.id)
           return assessments
-            .filter((assessment) => assessment.parentId === null && assessment.dueDate !== null)
-            .map((assessment) => ({
-              assessmentId: assessment.id,
-              courseId: course.id,
-              courseTitle: course.title,
-              title: assessment.title,
-              dueDate: assessment.dueDate as string,
-              groupId: group.id,
-              groupName: group.name,
-            }))
+            .filter((assessment) => assessment.parentId === null)
+            .flatMap((assessment) => {
+              const dueDate = dueDateByAssessmentId.get(assessment.id) ?? null
+              if (dueDate === null) return []
+              return [{
+                assessmentId: assessment.id,
+                courseId: course.id,
+                courseTitle: course.title,
+                title: assessment.title,
+                dueDate,
+                groupId: group.id,
+                groupName: group.name,
+              }]
+            })
         }),
       )
       return assessmentsByCourse.flat()

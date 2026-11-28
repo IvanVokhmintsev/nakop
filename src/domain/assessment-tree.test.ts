@@ -7,13 +7,14 @@ import {
 } from './assessment-tree'
 import type { Assessment, AssessmentStatus } from './types'
 
+type TreeAssessment = Assessment & { dueDate?: string | null }
+
 function assessment(
-  overrides: Partial<Assessment> & Pick<Assessment, 'id' | 'title' | 'weightBps'>,
-): Assessment {
+  overrides: Partial<TreeAssessment> & Pick<Assessment, 'id' | 'title' | 'weightBps'>,
+): TreeAssessment {
   return {
     courseId: 'course',
     parentId: null,
-    dueDate: null,
     module: null,
     isRequired: false,
     blockingMinScore: null,
@@ -22,6 +23,7 @@ function assessment(
     sourceUrl: null,
     updatedBy: null,
     updatedAt: '2026-11-28T00:00:00.000Z',
+    dueDate: null,
     ...overrides,
   }
 }

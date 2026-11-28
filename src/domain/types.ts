@@ -85,9 +85,9 @@ export interface Course {
 }
 
 /**
- * Control item in a course formula.
+ * Control item in a course formula (graded work).
  * weightBps: 1000 = 10%. Siblings in the active formula must sum to 10000.
- * dueDate is the deadline for this control item (Europe/Moscow calendar day).
+ * Deadlines live in `Deadline` and link via `AssessmentDeadlineLink` (often 1:1, not always).
  * parentId is reserved for a future one-level sub-formula; MVP keeps it null and
  * uses a flat formula only (`assessment-tree` is unused in the product UI).
  */
@@ -98,8 +98,6 @@ export interface Assessment {
   parentId: string | null
   title: string
   weightBps: number
-  /** Deadline of this control item; null means unknown, not infinite. */
-  dueDate: string | null
   /** Module of intermediate attestation / session control; null = continuous / unknown. */
   module: number | null
   isRequired: boolean
@@ -109,6 +107,31 @@ export interface Assessment {
   sourceUrl: string | null
   updatedBy: string | null
   updatedAt: string
+}
+
+/** Calendar deadline for a course offering (Europe/Moscow calendar day). */
+export interface Deadline {
+  id: string
+  courseId: string
+  title: string
+  /** Inclusive calendar day; unknown deadlines are simply not stored. */
+  dueDate: string
+  sourceNote: string | null
+  sourceUrl: string | null
+  updatedBy: string | null
+  updatedAt: string
+}
+
+/**
+ * Link between a control item and a deadline.
+ * `primary` is the planning due date when several deadlines are linked.
+ */
+export type AssessmentDeadlineRole = 'primary' | 'soft' | 'info'
+
+export interface AssessmentDeadlineLink {
+  assessmentId: string
+  deadlineId: string
+  role: AssessmentDeadlineRole
 }
 
 export interface UserCourseGoal {

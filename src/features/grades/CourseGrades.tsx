@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { loadCourseSchedule } from '@/data/course-schedule'
 import type { AdssRepository } from '@/data/repositories'
 import { applyUniformScenario, computeGradeSummary } from '@/domain/grade-engine'
 import type { Assessment, AssessmentInput, Course, UserAssessmentState } from '@/domain/types'
@@ -25,6 +26,7 @@ export interface CourseGradesProps {
 
 interface GradesData {
   assessments: Assessment[]
+  dueDateByAssessmentId: Map<string, string | null>
   states: Map<string, UserAssessmentState>
   target: number | null
 }
@@ -58,17 +60,18 @@ function CourseGradesView({
     setData(null)
     setDrafts(new Map())
     async function load() {
-      const [assessments, goal] = await Promise.all([
-        repository.listAssessments(course.id),
+      const [schedule, goal] = await Promise.all([
+        loadCourseSchedule(repository, course.id),
         repository.getGoal(userId, course.id),
       ])
       const states = await repository.listAssessmentStates(
         userId,
-        assessments.map((item) => item.id),
+        schedule.assessments.map((item) => item.id),
       )
       if (active) {
         setData({
-          assessments,
+          assessments: schedule.assessments,
+          dueDateByAssessmentId: schedule.dueDateByAssessmentId,
           target: goal?.targetScore ?? null,
           states: new Map(states.map((state) => [state.assessmentId, state])),
         })
@@ -249,6 +252,7 @@ function CourseGradesView({
               <WorkRow
                 key={assessment.id}
                 assessment={assessment}
+                dueDate={data.dueDateByAssessmentId.get(assessment.id) ?? null}
                 open={assessment.id === selectedWorkId}
                 state={data.states.get(assessment.id)}
                 draft={drafts.get(assessment.id)}
@@ -279,6 +283,7 @@ function CourseGradesView({
 
 function WorkRow({
   assessment,
+  dueDate,
   open,
   state,
   draft,
@@ -289,6 +294,7 @@ function WorkRow({
   onDraftChange,
 }: {
   assessment: Assessment
+  dueDate: string | null
   open: boolean
   state?: UserAssessmentState
   draft?: AssessmentDraft
@@ -317,8 +323,8 @@ function WorkRow({
       <summary autoFocus={open} className="cursor-pointer break-words px-4 py-3 font-medium">
         <span>{assessment.title}</span>
         <span className="mt-1 block text-sm font-normal text-slate-600">
-          {assessment.dueDate
-            ? `Сдать до ${deadlineFormat.format(new Date(assessment.dueDate + 'T00:00:00Z'))}`
+          {dueDate
+            ? `Сдать до ${deadlineFormat.format(new Date(dueDate + 'T00:00:00Z'))}`
             : 'Срок пока не указан'}
           {draftHint ? ` · ${draftHint}` : ''}
         </span>

@@ -61,9 +61,7 @@ describe('loadDashboardData', () => {
     const assessments = await repo.listAssessments(course!.id)
     const quiz = assessments.find((item) => item.title === 'Контрольная')
 
-    await repo.updateAssessment(DEMO_USER_ID, quiz!.id, {
-      dueDate: '2026-11-28',
-    })
+    await repo.syncAssessmentPrimaryDueDate(DEMO_USER_ID, quiz!.id, '2026-11-28')
     await repo.upsertAssessmentState(DEMO_USER_ID, {
       assessmentId: quiz!.id,
       status: 'pending',
