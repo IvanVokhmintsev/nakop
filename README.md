@@ -73,9 +73,13 @@ src/
   features/        # auth, groups, courses, grades, planner, reviews
   pages/ components/ app/ lib/
 supabase/migrations/ seed.sql
+.agents/skills/    # общие Cursor Agent Skills команды
 .cursor/rules/     # правила для Cursor-агентов команды
+.cursor/skills/    # Context7 find-docs
 docs/              # SPEC, отклонения
 ```
+
+Agent Skills и Context7: см. [`CONTRIBUTING.md`](./CONTRIBUTING.md) (§ Agent Skills).
 
 ## Инварианты (кратко)
 
