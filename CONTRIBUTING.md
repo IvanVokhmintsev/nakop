@@ -19,6 +19,7 @@
 3. Один логический результат на PR; не смешивать schema + UI polish
 4. Описание PR: что сделано, как проверить, отклонения от SPEC
 5. Чеклист в шаблоне PR обязателен
+6. Когда PR готов и не draft: `gh pr merge <N> --auto --squash --delete-branch` (если владелец включил auto-merge — см. `docs/GITHUB_AUTO_MERGE.md`)
 
 ## Локальный цикл
 
@@ -43,6 +44,22 @@ npm run test
 ## Тесты
 
 P0-сценарии из SPEC §11 обязательны для merge в domain. UI-изменения не должны ломать существующие unit-тесты engines.
+
+## Agent Skills (Cursor) — общие для команды
+
+Project skills лежат в репозитории (не в `~/.cursor/skills/`):
+
+| Где | Что |
+|---|---|
+| `.agents/skills/` | React, Supabase, Postgres, design, shadcn, TDD/debug/verify |
+| `.cursor/skills/find-docs/` | Context7: актуальная документация библиотек |
+| `skills-lock.json` | Закреплённые версии skills |
+
+Список: `npx skills list`. Обновление: `npx skills check` → `npx skills update -p -y`. Восстановление после клона: `npx skills experimental_install -a cursor -y`.
+
+Context7 (CLI + skill, без MCP): один раз `npx ctx7@latest login` или `CONTEXT7_API_KEY` в локальном env (не коммитить). Правило: `.cursor/rules/context7.mdc`.
+
+Важно: skill `shadcn` установлен для ориентира; в MVP UI — локальные Tailwind-аналоги (см. `docs/DEVIATIONS.md`). Skills — инструкции для агента, не замена `typecheck` / `test` / `build`.
 
 ## Конфликты и интеграция
 

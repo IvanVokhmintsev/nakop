@@ -73,9 +73,13 @@ src/
   features/        # auth, groups, courses, grades, planner, reviews
   pages/ components/ app/ lib/
 supabase/migrations/ seed.sql
+.agents/skills/    # общие Cursor Agent Skills команды
 .cursor/rules/     # правила для Cursor-агентов команды
+.cursor/skills/    # Context7 find-docs
 docs/              # SPEC, отклонения
 ```
+
+Agent Skills и Context7: см. [`CONTRIBUTING.md`](./CONTRIBUTING.md) (§ Agent Skills).
 
 ## Инварианты (кратко)
 
@@ -85,6 +89,16 @@ docs/              # SPEC, отклонения
 - Личные оценки/цели/время — только владельцу (RLS).
 - `service_role` никогда не в клиенте.
 
+## Деплой (Vercel + Supabase)
+
+Пошагово: [`docs/DEPLOY.md`](./docs/DEPLOY.md).
+
+Кратко:
+1. **Vercel** — Import GitHub-репо, env `VITE_SUPABASE_*`, push в `main` = production, PR = preview. Нужен `vercel.json` (уже в репо).
+2. **Supabase** — миграции через GitHub Action `Supabase Migrate` + secrets `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`.
+
+Никогда не кладите `service_role` в Vercel.
+
 ## Статус реализации
 
-См. PR и `docs/DEVIATIONS.md`. Core flow: группа → курсы → оценки → план → dashboard.
+См. workstream-PR `#2`–`#6` и `docs/DEVIATIONS.md`. Core flow: группа → курсы → оценки → план → dashboard.

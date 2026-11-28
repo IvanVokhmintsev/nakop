@@ -18,11 +18,7 @@ function nearlyEqual(a: number, b: number): boolean {
 }
 
 function hasConfirmedScore(item: AssessmentInput): boolean {
-  return (
-    (item.status === 'graded' || item.status === 'missed') &&
-    item.actualScore !== null &&
-    isFiniteScore(item.actualScore)
-  )
+  return item.status === 'missed' || (item.status === 'graded' && isFiniteScore(item.actualScore))
 }
 
 function invalidScore(item: AssessmentInput): boolean {
@@ -32,7 +28,7 @@ function invalidScore(item: AssessmentInput): boolean {
   if (item.status === 'missed' && item.actualScore !== null && !nearlyEqual(item.actualScore, 0)) {
     return true
   }
-  return false
+  return item.status !== 'graded' && item.status !== 'missed' && item.actualScore !== null
 }
 
 export function sumWeightBps(items: Array<{ weightBps: number }>): number {
@@ -98,37 +94,22 @@ export function computeGradeSummary(input: {
   }
 
   for (const item of input.assessments) {
-    if (item.weightBps < 0 || item.weightBps > FULL_WEIGHT_BPS) {
+    if (!Number.isInteger(item.weightBps) || item.weightBps < 0 || item.weightBps > FULL_WEIGHT_BPS) {
       return empty([`Некорректный вес у «${item.title}».`])
+    }
+    if (item.blockingMinScore !== null && !isFiniteScore(item.blockingMinScore)) {
+      return empty([`Некорректный блокирующий минимум у «${item.title}».`])
     }
     if (invalidScore(item)) {
       return empty([`Некорректный балл у «${item.title}».`])
     }
-    if (item.status === 'missed' && item.actualScore === null) {
-      warnings.push(
-        `Пропуск «${item.title}» подтверждён без явного 0 — для расчёта используется 0 только после подтверждения студентом.`,
-      )
-    }
   }
 
-  // Missed without explicit score still counts as confirmed 0 once status is missed
-  // (student confirmed miss). Treat as actual 0 for contribution.
-  const effectiveKnown = input.assessments.filter(
-    (item) =>
-      item.status === 'missed' ||
-      (item.status === 'graded' && item.actualScore !== null && isFiniteScore(item.actualScore)),
+  // Only an explicitly confirmed miss contributes zero without a numeric grade.
+  const effectiveKnown = input.assessments.filter(hasConfirmedScore)
+  const knownContribution = effectiveKnown.reduce(
+    (sum, item) => sum + weightFraction(item.weightBps) * (item.actualScore ?? 0), 0,
   )
-
-  let knownContribution = 0
-  for (const item of effectiveKnown) {
-    const score =
-      item.status === 'missed'
-        ? item.actualScore !== null && isFiniteScore(item.actualScore)
-          ? item.actualScore
-          : 0
-        : (item.actualScore as number)
-    knownContribution += weightFraction(item.weightBps) * score
-  }
 
   // Rebuild unknown excluding effective known
   const knownIds = new Set(effectiveKnown.map((item) => item.id))
@@ -158,17 +139,9 @@ export function computeGradeSummary(input: {
     }
   }
 
-  let scenarioComplete = remaining.every(
-    (item) => item.expectedScore !== null && isFiniteScore(item.expectedScore),
+  const scenarioComplete = remaining.every(
+    (item) => item.weightBps === 0 || isFiniteScore(item.expectedScore),
   )
-  // Zero-weight remaining items without expected score do not block scenario
-  if (!scenarioComplete) {
-    scenarioComplete = remaining.every(
-      (item) =>
-        item.weightBps === 0 ||
-        (item.expectedScore !== null && isFiniteScore(item.expectedScore)),
-    )
-  }
 
   let scenarioGrade: number | null = null
   if (scenarioComplete) {
@@ -213,7 +186,7 @@ export function computeGradeSummary(input: {
     if (item.blockingMinScore !== null) {
       required = Math.max(required, item.blockingMinScore)
     }
-    requiredScoreByAssessment[item.id] = required
+    requiredScoreByAssessment[item.id] = Math.max(0, required)
   }
 
   // Blocking / required analysis
@@ -268,18 +241,12 @@ export function computeGradeSummary(input: {
     openBlockingRisk.length > 0
   ) {
     passStatus = 'at_risk'
-    for (const item of openBlockingRisk) {
-      blockingIssues.push(
-        `Ожидаемый балл по блокирующему «${item.title}» ниже минимума ${item.blockingMinScore}.`,
-      )
-    }
-  } else {
-    passStatus = 'uncertain'
-    for (const item of openRequired) {
-      blockingIssues.push(
-        `Обязательный элемент «${item.title}» ещё не закрыт (не считается проваленным автоматически).`,
-      )
-    }
+  }
+  for (const item of openRequired) {
+    blockingIssues.push(`Обязательный элемент «${item.title}» ещё не закрыт.`)
+  }
+  for (const item of openBlockingRisk) {
+    blockingIssues.push(`Ожидаемый балл по «${item.title}» ниже блокирующего минимума ${item.blockingMinScore}.`)
   }
 
   return {
