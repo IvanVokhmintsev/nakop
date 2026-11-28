@@ -8,14 +8,14 @@
 
 ## Делать
 
-- [ ] SQL migrations по SPEC §4 (все таблицы, CHECK, FK, индексы)
-- [ ] RLS deny-by-default + политики SPEC §5
-- [ ] RPC: `create_group`, `join_group`, rotate invite (hash токена)
-- [ ] `src/lib/supabase.ts` — только publishable/anon key
-- [ ] `src/data/supabase-repository.ts` реализует `AdssRepository`
-- [ ] `src/data/demo-repository.ts` — явный single-user fallback
-- [ ] `supabase/seed.sql` — синтетика «Демо ВШБ»
-- [ ] UI входа/регистрации в `src/features/auth` (минимум для UC-01)
+- [x] SQL migrations по SPEC §4 (все таблицы, CHECK, FK, индексы)
+- [x] RLS deny-by-default + политики SPEC §5
+- [x] RPC: `create_group`, `join_group`, rotate invite (hash токена)
+- [x] `src/lib/supabase.ts` — только publishable/anon key
+- [x] `src/data/supabase-repository.ts` реализует `AdssRepository`
+- [x] `src/data/demo-repository.ts` — явный single-user fallback
+- [x] `supabase/seed.sql` — синтетика «Демо ВШБ»
+- [x] UI входа/регистрации в `src/features/auth` (минимум для UC-01)
 
 ## Не трогать
 
@@ -24,3 +24,21 @@
 ## Проверка
 
 `npm run typecheck && npm run test && npm run build`
+
+## Подключение к приложению
+
+`AuthGate` из `src/features/auth` оборачивает маршруты, которым нужен вход. Его render prop получает
+`{ userId, mode }`. Создавайте один адаптер через `createRepository()` из `src/data/create-repository.ts`.
+Ключи кэша для личных данных должны включать `userId`. Демо использует `DEMO_USER_ID` и localStorage
+текущего браузера, экран помечает этот режим явно.
+
+Для Supabase включите Email Auth и подтверждение email. В Supabase Auth → URL Configuration
+добавьте адрес приложения в Redirect URLs (локально `http://localhost:5173/**`). Без ключей
+или при `VITE_FORCE_DEMO=true` доступен локальный деморежим.
+
+Примените миграции командой `npx supabase db reset` в локальном проекте. Она также загрузит
+синтетический seed. Для проверки ограничений выполните команду, указав URL своей локальной БД.
+
+```bash
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/role_a_rls.sql
+```
