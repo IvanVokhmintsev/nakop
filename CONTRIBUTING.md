@@ -19,6 +19,7 @@
 3. Один логический результат на PR; не смешивать schema + UI polish
 4. Описание PR: что сделано, как проверить, отклонения от SPEC
 5. Чеклист в шаблоне PR обязателен
+6. Когда PR готов и не draft: `gh pr merge <N> --auto --squash --delete-branch` (если владелец включил auto-merge — см. `docs/GITHUB_AUTO_MERGE.md`)
 
 ## Локальный цикл
 

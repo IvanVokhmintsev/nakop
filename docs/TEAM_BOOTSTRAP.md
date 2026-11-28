@@ -22,6 +22,7 @@
 3. Не менять `types.ts` / `repositories.ts` / migrations в feature-PR без отдельного согласования.
 4. Порядок доменов из SPEC §13 сохраняется для интеграции, но **реализация внутри своей папки** может идти параллельно на моках/фикстурах.
 5. Перед PR: `npm run typecheck && npm run test && npm run build`.
+6. Для команды из 3: `docs/WORKSTREAMS.md` → секция «Команда из 3». Auto-merge включает владелец: `docs/GITHUB_AUTO_MERGE.md`.
 
 ## Рекомендуемые Skills (локально у каждого)
 
