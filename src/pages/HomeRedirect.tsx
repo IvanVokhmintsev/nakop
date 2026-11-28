@@ -33,7 +33,7 @@ export function HomeRedirect({ identity }: { identity: AuthIdentity }) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-8">
         {error ? <ErrorBlock>{error}</ErrorBlock> : null}
-        <LoadingBlock>Открываем ближайшие дедлайны…</LoadingBlock>
+        <LoadingBlock>Открываем общий календарь…</LoadingBlock>
       </main>
     )
   }

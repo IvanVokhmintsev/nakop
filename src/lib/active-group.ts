@@ -19,14 +19,19 @@ export function writeActiveGroupId(
   }
 }
 
-/** After login: dashboard of a remembered or first group; otherwise groups menu. */
+export function clearActiveGroupId(storage: Pick<Storage, 'removeItem'> = localStorage): void {
+  try {
+    storage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+/** After login: unified deadlines when the user has groups; otherwise groups menu. */
 export function resolveHomePath(
   groups: ReadonlyArray<{ id: string }>,
-  rememberedGroupId: string | null,
+  _rememberedGroupId: string | null,
 ): string {
   if (groups.length === 0) return '/groups'
-  if (rememberedGroupId && groups.some((group) => group.id === rememberedGroupId)) {
-    return `/g/${rememberedGroupId}`
-  }
-  return `/g/${groups[0]!.id}`
+  return '/today'
 }

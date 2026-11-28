@@ -6,6 +6,8 @@ export interface DeadlineCalendarItem {
   courseTitle: string
   title: string
   dueDate: string
+  groupId?: string
+  groupName?: string
 }
 
 export interface DeadlineCalendarCell {

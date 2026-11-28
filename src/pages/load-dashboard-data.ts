@@ -36,6 +36,8 @@ export interface DashboardDeadline {
   courseTitle: string
   title: string
   dueDate: string
+  groupId: string
+  groupName: string
 }
 
 export interface DashboardData {
@@ -244,6 +246,8 @@ export async function loadDashboardData(
               courseTitle: bundle.course.title,
               title: assessment.title,
               dueDate: assessment.dueDate,
+              groupId: group.id,
+              groupName: group.name,
             }],
       ),
     ),
