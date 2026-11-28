@@ -6,6 +6,8 @@ import { GroupsHome, GroupWorkspace } from '@/features/groups'
 import { CourseDetailPage } from '@/pages/CourseDetailPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { HomeRedirect } from '@/pages/HomeRedirect'
+import { NakopCoursePage } from '@/pages/NakopCoursePage'
+import { NakopPage } from '@/pages/NakopPage'
 import { PlannerPage } from '@/pages/PlannerPage'
 
 export default function App() {
@@ -23,6 +25,8 @@ export default function App() {
                   <Route index element={<DashboardPage identity={identity} />} />
                   <Route path="courses" element={<GroupWorkspace identity={identity} />} />
                   <Route path="courses/:courseId" element={<CourseDetailPage identity={identity} />} />
+                  <Route path="nakop" element={<NakopPage identity={identity} />} />
+                  <Route path="nakop/:courseId" element={<NakopCoursePage identity={identity} />} />
                   <Route path="planner" element={<PlannerPage identity={identity} />} />
                 </Route>
                 <Route path="*" element={<HomeRedirect identity={identity} />} />
