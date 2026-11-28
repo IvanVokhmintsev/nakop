@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
 import { canEditGroupStructure } from '@/data/repositories'
 import type { Course, GroupMember } from '@/domain/types'
@@ -12,7 +12,7 @@ export function CourseDetailPage({ identity }: { identity: AuthIdentity }) {
   const { groupId = '', courseId = '' } = useParams()
   return (
     <CourseDetailView
-      key={`${groupId}:${courseId}`}
+      key={JSON.stringify([groupId, courseId, identity.userId])}
       identity={identity}
       groupId={groupId}
       courseId={courseId}
@@ -29,6 +29,8 @@ function CourseDetailView({
   groupId: string
   courseId: string
 }) {
+  const [params] = useSearchParams()
+  const structure = params.get('view') === 'structure'
   const repository = useMemo(() => createRepository(), [])
   const [course, setCourse] = useState<Course | null>(null)
   const [membership, setMembership] = useState<GroupMember | null>(null)
@@ -73,18 +75,8 @@ function CourseDetailView({
   const canEdit = canEditGroupStructure(membership?.role)
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-      <div className="flex flex-wrap gap-3 text-sm">
-        <Link className="text-slate-600 underline-offset-2 hover:underline" to={`/g/${groupId}`}>
-          ← Сегодня
-        </Link>
-        <Link
-          className="text-slate-600 underline-offset-2 hover:underline"
-          to={`/g/${groupId}/courses`}
-        >
-          Все курсы
-        </Link>
-      </div>
+    <main className="mx-auto max-w-3xl px-4 py-6 sm:py-8">
+      <Link className="text-sm text-indigo-800 underline" to={`/g/${groupId}/courses`}>Все курсы</Link>
 
       {loading ? <LoadingBlock className="mt-4">Загрузка курса…</LoadingBlock> : null}
       {error ? (
@@ -98,29 +90,23 @@ function CourseDetailView({
             <p className="mt-1 text-sm text-slate-600">{course.term}</p>
           </header>
 
-          <section aria-labelledby="structure-heading" className="space-y-3">
-            <h2 id="structure-heading" className="text-lg font-semibold">
-              Структура курса
-            </h2>
-            <p className="text-sm text-slate-600">Общие данные группы (вес, дедлайны, источники).</p>
-            <CourseStructure
-              repository={repository}
-              userId={identity.userId}
-              course={course}
-              canEdit={canEdit}
-              onCourseUpdated={setCourse}
-            />
-          </section>
-
-          <section aria-labelledby="grades-heading" className="space-y-3 border-t border-slate-200 pt-6">
-            <h2 id="grades-heading" className="text-lg font-semibold">
-              Мои оценки и цель
-            </h2>
-            <p className="text-sm text-slate-600">
-              Личные данные видны только вам. Отсутствующая оценка не считается нулём.
-            </p>
-            <CourseGrades repository={repository} userId={identity.userId} course={course} />
-          </section>
+          {structure ? (
+            <section className="space-y-4">
+              <Link className="text-indigo-800 underline" to={`/g/${groupId}/courses/${courseId}`}>К моим работам</Link>
+              <CourseStructure repository={repository} userId={identity.userId} course={course}
+                canEdit={canEdit} addingWork={params.get('add') === 'work'} onCourseUpdated={setCourse} />
+            </section>
+          ) : (
+            <>
+              <CourseGrades selectedWorkId={params.get('work')} repository={repository} userId={identity.userId} course={course} />
+              <nav aria-label="Действия по курсу" className="flex flex-wrap gap-5 border-t border-slate-200 pt-4">
+                <Link className="font-medium text-indigo-800 underline" to={`/g/${groupId}/planner`}>Открыть план</Link>
+                <Link className="text-slate-700 underline" to="?view=structure">
+                  {canEdit ? 'Задания и настройки курса' : 'Правила оценивания'}
+                </Link>
+              </nav>
+            </>
+          )}
         </div>
       ) : null}
     </main>

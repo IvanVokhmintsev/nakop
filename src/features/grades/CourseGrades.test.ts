@@ -18,13 +18,26 @@ async function setup() {
 }
 
 describe('Личные оценки', () => {
+  it('opens an individual assignment from a list of deadlines', async () => {
+    await setup()
+    const task = await screen.findByText('Контрольная', { selector: 'summary span' })
+    const disclosure = task.closest('details')!
+    expect(disclosure.open).toBe(false)
+    fireEvent.click(task.closest('summary')!)
+    expect(disclosure.open).toBe(true)
+    expect(within(disclosure).getByLabelText('Осталось минут')).toBeTruthy()
+    expect(screen.getByText('Экзамен', { selector: 'summary span' }).closest('details')!.open).toBe(false)
+  })
+
   it('persists a goal and grade, recalculates, and keeps temporary scenarios private to the view', async () => {
     const view = await setup()
+    fireEvent.click(await screen.findByText('Моя цель и прогноз оценки'))
     const goal = await screen.findByLabelText('Моя цель по курсу')
     fireEvent.change(goal, { target: { value: '7' } })
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить цель' }))
     await screen.findByText('Цель сохранена')
 
+    fireEvent.click(screen.getByText('Контрольная', { selector: 'summary span' }))
     const quiz = within(screen.getByRole('form', { name: 'Контрольная' }))
     fireEvent.change(quiz.getByLabelText('Статус'), { target: { value: 'graded' } })
     fireEvent.change(quiz.getByLabelText('Моя оценка'), { target: { value: '8' } })
@@ -42,6 +55,7 @@ describe('Личные оценки', () => {
     view.unmount()
 
     await setup()
+    fireEvent.click(await screen.findByText('Моя цель и прогноз оценки'))
     const loaded = await screen.findByRole('spinbutton', { name: 'Моя цель по курсу' }) as HTMLInputElement
     expect(loaded.value).toBe('7')
     expect(screen.getByText('2,4 – 9,4')).toBeTruthy()
@@ -50,6 +64,7 @@ describe('Личные оценки', () => {
 
   it('keeps a submitted score unknown, supports zero minutes, and requires an explicit action to record a miss', async () => {
     const view = await setup()
+    fireEvent.click(await screen.findByText('Экзамен', { selector: 'summary span' }))
     const exam = within(await screen.findByRole('form', { name: 'Экзамен' }))
     fireEvent.change(exam.getByLabelText('Статус'), { target: { value: 'submitted' } })
     fireEvent.change(exam.getByLabelText('Осталось минут'), { target: { value: '0' } })
@@ -66,6 +81,7 @@ describe('Личные оценки', () => {
     expect((await saved())[0]).toMatchObject({ status: 'missed', actualScore: 0 })
     view.rerender(createElement(CourseGrades, { ...view, userId: 'other-user' }))
     expect(screen.queryByText('Сохранено')).toBeNull()
+    fireEvent.click(await screen.findByText('Экзамен', { selector: 'summary span' }))
     const otherExam = within(await screen.findByRole('form', { name: 'Экзамен' }))
     expect((otherExam.getByLabelText('Статус') as HTMLSelectElement).value).toBe('pending')
     expect(await view.repository.listAssessmentStates('other-user', ids)).toEqual([])

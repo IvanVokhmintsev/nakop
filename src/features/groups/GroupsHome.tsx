@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { primaryActionClass } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
 import { formatGroupCohortLabel } from '@/data/repositories'
@@ -96,6 +97,20 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
         Режим: {identity.mode === 'supabase' ? 'Supabase' : 'локальное демо'}
       </p>
 
+      {groups && !error && (
+        <div className="mt-4">
+          {groups.length === 1 ? (
+            <Link className={primaryActionClass} to={`/g/${groups[0]!.id}`}>Открыть «Сегодня»</Link>
+          ) : groups.length > 1 ? (
+            <a className={primaryActionClass} href="#my-groups">Выбрать учебную группу</a>
+          ) : joinable.length > 0 ? (
+            <a className={primaryActionClass} href="#join-group">Выбрать группу для вступления</a>
+          ) : (
+            <a className={primaryActionClass} href="#new-group">Создать первую группу</a>
+          )}
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="mt-4 text-red-700">
           {error}
@@ -111,7 +126,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
         ) : groups.length === 0 ? (
           <p className="mt-2 text-slate-600">Пока нет групп. Создайте новую или вступите в существующую.</p>
         ) : (
-          <ul className="mt-3 space-y-2">
+          <ul id="my-groups" tabIndex={-1} className="mt-3 space-y-2">
             {groups.map((group) => (
               <li key={group.id} className="rounded-md border border-slate-200 px-3 py-2">
                 <Link className="font-medium underline-offset-2 hover:underline" to={`/g/${group.id}`}>
@@ -129,6 +144,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
           <h2 className="text-lg font-semibold">Создать группу</h2>
           <input
             className={fieldClass}
+            id="new-group"
             placeholder="Название группы"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -191,6 +207,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
               Группа
               <select
                 className={`${fieldClass} mt-1`}
+                id="join-group"
                 value={joinGroupId}
                 onChange={(e) => setJoinGroupId(e.target.value)}
                 required

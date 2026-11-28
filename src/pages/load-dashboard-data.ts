@@ -1,4 +1,4 @@
-import type { AdssRepository } from '@/data/repositories'
+import { canEditGroupStructure, type AdssRepository } from '@/data/repositories'
 import { computeGradeSummary } from '@/domain/grade-engine'
 import { buildStudyPlan } from '@/domain/priority-engine'
 import { horizonDates } from '@/domain/scheduling'
@@ -216,6 +216,25 @@ export async function loadDashboardData(
     today,
     todayCapacityMinutes,
   }
+}
+
+export function dashboardNextStep(data: DashboardData) {
+  const base = `/g/${data.group.id}`
+  const [course] = data.courses
+  if (!data.plan && canEditGroupStructure(data.membership.role)) {
+    if (!course) return { label: 'Добавить первый курс', href: `${base}/courses?add=course` }
+    return { label: `Добавить работу в «${course.title}»`, href: `${base}/courses/${course.id}?view=structure&add=work` }
+  }
+  if (data.todayCapacityMinutes === null) return { label: 'Указать время на сегодня', href: null }
+
+  const recommended = data.plan?.todayRecommendation?.task
+  const missingEffort = data.plan?.needsClarification.find(({ task }) => task.remainingMinutes === null && task.dueDate !== null)?.task
+  const task = recommended ?? missingEffort
+  if (task) {
+    const label = recommended ? `Открыть работу «${task.title}»` : `Указать трудозатраты на «${task.title}»`
+    return { label, href: `${base}/courses/${task.courseId}?work=${encodeURIComponent(task.id)}` }
+  }
+  return { label: 'Открыть недельный план', href: `${base}/planner` }
 }
 
 export function passStatusLabel(status: PassStatus): string {
