@@ -1,0 +1,1 @@
+-- Zone A: synthetic «Демо ВШБ» data only. Never real student grades.
