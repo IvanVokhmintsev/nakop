@@ -1,6 +1,8 @@
 export { CourseDetailPage } from './CourseDetailPage'
 export { DashboardPage } from './DashboardPage'
 export { HomeRedirect } from './HomeRedirect'
+export { NakopCoursePage } from './NakopCoursePage'
+export { NakopPage } from './NakopPage'
 export { PlannerPage } from './PlannerPage'
 export { loadDashboardData } from './load-dashboard-data'
 export { selectUpcomingDeadlines } from './upcoming-deadlines'

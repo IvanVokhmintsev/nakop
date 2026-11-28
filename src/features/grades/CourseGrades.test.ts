@@ -64,6 +64,29 @@ describe('Личные оценки', () => {
     expect(screen.queryByText('7,3')).toBeNull()
   })
 
+  it('пересчитывает накоп и прогноз по черновику до сохранения', async () => {
+    await setup()
+    const panel = await screen.findByLabelText('Накоп по курсу')
+
+    fireEvent.click(screen.getByText('Контрольная', { selector: 'summary span' }))
+    const quiz = within(screen.getByRole('form', { name: 'Контрольная' }))
+    fireEvent.change(quiz.getByLabelText('Статус'), { target: { value: 'graded' } })
+    fireEvent.change(quiz.getByLabelText('Моя оценка'), { target: { value: '8' } })
+    expect(panel.textContent).toMatch(/2,4/)
+    expect(within(panel).getByText('2,4 – 9,4')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('Проект', { selector: 'summary span' }))
+    const project = within(screen.getByRole('form', { name: 'Проект' }))
+    fireEvent.change(project.getByLabelText('Ожидаемый балл'), { target: { value: '7' } })
+
+    fireEvent.click(screen.getByText('Экзамен', { selector: 'summary span' }))
+    const exam = within(screen.getByRole('form', { name: 'Экзамен' }))
+    fireEvent.change(exam.getByLabelText('Ожидаемый балл'), { target: { value: '7' } })
+
+    expect(within(panel).getByText('7,3')).toBeTruthy()
+    expect(screen.queryByText('Сохранено')).toBeNull()
+  })
+
   it('keeps a submitted score unknown and requires an explicit action to record a miss', async () => {
     const view = await setup()
     fireEvent.click(await screen.findByText('Экзамен', { selector: 'summary span' }))
