@@ -33,9 +33,11 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
   const headingId = useId()
   const workSelectId = useId()
   const roleSelectId = useId()
+  const audienceId = useId()
   const [editor, setEditor] = useState<{ deadlineId: string | null } | null>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const formOpen = editor !== null
+  const [audience, setAudience] = useState<'group' | 'user'>(canEdit ? 'group' : 'user')
   const [draft, setDraft] = useState(emptyDraft)
   const [workId, setWorkId] = useState('')
   const [role, setRole] = useState<AssessmentDeadlineRole>('primary')
@@ -55,6 +57,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
 
   function open(deadline?: Deadline) {
     setEditor({ deadlineId: deadline?.id ?? null })
+    setAudience(deadline ? (deadline.audience === 'user' ? 'user' : 'group') : canEdit ? 'group' : 'user')
     setDraft(deadline ? {
       title: deadline.title, dueDate: deadline.dueDate,
       sourceNote: deadline.sourceNote ?? '', sourceUrl: deadline.sourceUrl ?? '',
@@ -67,7 +70,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
   }
 
   async function mutate(operation: () => Promise<void>, success: string) {
-    if (!canEdit || busy) return
+    if (busy) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -100,7 +103,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
     void mutate(async () => {
       const saved = editor?.deadlineId
         ? await repository.updateDeadline(userId, editor.deadlineId, fields)
-        : await repository.createDeadline(userId, { courseId, ...fields })
+        : await repository.createDeadline(userId, { courseId, audience, ...fields })
       setEditor({ deadlineId: saved.id })
       setConfirmDelete(false)
     }, 'Дедлайн сохранён')
@@ -117,10 +120,10 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
     <section aria-labelledby={headingId} className="space-y-3 border-t border-slate-200 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 id={headingId} className="text-lg font-semibold">Дедлайны курса</h3>
-        {canEdit && editor === null && <button type="button" className={buttonClass} disabled={busy}
-          onClick={() => open()}>Добавить дедлайн</button>}
+        {editor === null && <button type="button" className={buttonClass} disabled={busy}
+          onClick={() => open()}>{canEdit ? 'Добавить дедлайн' : 'Добавить личный дедлайн'}</button>}
       </div>
-      {canEdit && editor && (
+      {editor && (
         <div className="space-y-5 rounded-lg border border-slate-300 bg-white p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h4 className="font-semibold">{editor.deadlineId ? 'Редактирование дедлайна' : 'Новый дедлайн'}</h4>
@@ -131,6 +134,18 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
           </div>
           <form onSubmit={saveDeadline}>
             <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
+              {canEdit && !editor.deadlineId ? (
+                <div className={`${labelClass} sm:col-span-2`}>
+                  <label htmlFor={audienceId}>Кому виден дедлайн</label>
+                  <select id={audienceId} className={fieldClass} value={audience}
+                    onChange={event => setAudience(event.target.value === 'user' ? 'user' : 'group')}>
+                    <option value="group">Всей группе</option>
+                    <option value="user">Только мне</option>
+                  </select>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-600 sm:col-span-2">{audience === 'user' ? 'Только мне' : 'Всей группе'}</p>
+              )}
               <label className={labelClass}>Название дедлайна
                 <input ref={titleInput} className={fieldClass} required value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
               </label>
@@ -148,7 +163,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
           </form>
           {editor.deadlineId && (
             <>
-              {works.length > 0 ? (
+              {audience === 'group' && (works.length > 0 ? (
                 <form className="border-t border-slate-200 pt-4" onSubmit={event => {
                   event.preventDefault()
                   const deadlineId = editor.deadlineId
@@ -184,7 +199,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
                     </div>
                   </fieldset>
                 </form>
-              ) : <p className="text-sm text-slate-600">Добавьте работу курса, чтобы связать её с дедлайном.</p>}
+              ) : <p className="text-sm text-slate-600">Добавьте работу курса, чтобы связать её с дедлайном.</p>)}
               {confirmDelete ? (
                 <div className="space-y-2 border-t border-slate-200 pt-3">
                   <p className="text-sm">Срок и его связи будут удалены. Работы останутся в курсе.</p>
@@ -222,6 +237,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
                   <time dateTime={deadline.dueDate} className="block text-sm text-slate-600">
                     {dateFormat.format(new Date(deadline.dueDate + 'T00:00:00Z'))}
                   </time>
+                  {deadline.audience === 'user' && <p className="text-sm font-medium text-indigo-800">Личный дедлайн</p>}
                   {deadline.sourceNote && <p className="mt-1 whitespace-pre-wrap text-sm">{deadline.sourceNote}</p>}
                   {source.success && <a href={source.data} target="_blank" rel="noreferrer"
                     className="text-sm text-indigo-800 underline">Источник</a>}
@@ -229,9 +245,9 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
                     <ul className="mt-1 space-y-1 text-sm text-slate-700">
                       {linked.map(item => <li key={item.assessmentId}>{item.title} · {roles[item.role]}</li>)}
                     </ul>
-                  ) : <p className="mt-1 text-sm text-slate-600">Без привязки к работе</p>}
+                  ) : deadline.audience === 'group' && <p className="mt-1 text-sm text-slate-600">Без привязки к работе</p>}
                 </div>
-                {canEdit && editor === null && <button type="button" className={secondaryButtonClass} disabled={busy}
+                {editor === null && (deadline.audience === 'group' && canEdit || deadline.audience === 'user' && deadline.audienceUserId === userId) && <button type="button" className={secondaryButtonClass} disabled={busy}
                   aria-label={`Изменить дедлайн «${deadline.title}»`} onClick={() => open(deadline)}>Изменить</button>}
               </li>
             )

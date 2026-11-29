@@ -53,19 +53,19 @@ describe('deadlines separated from assessments', () => {
     await repo.linkAssessmentDeadline(DEMO_USER_ID, a.id, shared.id, 'primary')
     await repo.linkAssessmentDeadline(DEMO_USER_ID, b.id, shared.id, 'primary')
 
-    const links = await repo.listAssessmentDeadlineLinks([a.id, b.id])
-    const byId = indexDeadlines(await repo.listDeadlines(course.id))
+    const links = await repo.listAssessmentDeadlineLinks([a.id, b.id], DEMO_USER_ID)
+    const byId = indexDeadlines(await repo.listDeadlines(course.id, DEMO_USER_ID))
     expect(planningDueDate(a.id, links, byId)).toBe('2026-12-15')
     expect(planningDueDate(b.id, links, byId)).toBe('2026-12-15')
 
     await repo.syncAssessmentPrimaryDueDate(DEMO_USER_ID, a.id, null)
-    const after = await repo.listDeadlines(course.id)
+    const after = await repo.listDeadlines(course.id, DEMO_USER_ID)
     expect(after.some((item) => item.id === shared.id)).toBe(true)
-    expect(planningDueDate(b.id, await repo.listAssessmentDeadlineLinks([b.id]), indexDeadlines(after))).toBe(
+    expect(planningDueDate(b.id, await repo.listAssessmentDeadlineLinks([b.id], DEMO_USER_ID), indexDeadlines(after))).toBe(
       '2026-12-15',
     )
 
     await repo.syncAssessmentPrimaryDueDate(DEMO_USER_ID, b.id, null)
-    expect((await repo.listDeadlines(course.id)).some((item) => item.id === shared.id)).toBe(false)
+    expect((await repo.listDeadlines(course.id, DEMO_USER_ID)).some((item) => item.id === shared.id)).toBe(false)
   })
 })

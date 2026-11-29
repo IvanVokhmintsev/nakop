@@ -8,6 +8,8 @@ import type { AssessmentDeadlineLink, Deadline } from './types'
 
 function deadline(partial: Pick<Deadline, 'id' | 'dueDate'> & Partial<Deadline>): Deadline {
   return {
+    audience: 'group',
+    audienceUserId: null,
     courseId: 'course-1',
     title: partial.title ?? partial.id,
     sourceNote: null,

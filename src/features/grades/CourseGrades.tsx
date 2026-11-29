@@ -64,7 +64,7 @@ function CourseGradesView({
     setDrafts(new Map())
     async function load() {
       const [schedule, goal] = await Promise.all([
-        loadCourseSchedule(repository, course.id),
+        loadCourseSchedule(repository, course.id, userId),
         repository.getGoal(userId, course.id),
       ])
       const states = await repository.listAssessmentStates(

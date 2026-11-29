@@ -11,6 +11,7 @@ import type {
   AssessmentDeadlineRole,
   Course,
   Deadline,
+  DeadlineAudience,
   GroupMember,
   Profile,
   Specialty,
@@ -92,6 +93,8 @@ interface AssessmentRow extends ChangeAuditRow {
 }
 
 interface DeadlineRow extends ChangeAuditRow {
+  audience: DeadlineAudience
+  audience_user_id: string | null
   id: string
   course_id: string
   title: string
@@ -227,6 +230,8 @@ function toDeadline(row: DeadlineRow): Deadline {
   return {
     id: row.id,
     courseId: row.course_id,
+    audience: row.audience,
+    audienceUserId: row.audience_user_id,
     title: row.title,
     dueDate: row.due_date,
     sourceNote: row.source_note,
@@ -304,7 +309,6 @@ function deadlineFields(input: Partial<UpsertDeadlineInput>) {
     due_date: input.dueDate,
     source_note: input.sourceNote,
     source_url: input.sourceUrl,
-    ...(input.courseId !== undefined ? { course_id: input.courseId } : {}),
   }
 }
 
@@ -423,14 +427,20 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       if (patch.courseId !== undefined) query.eq('course_id', patch.courseId)
       return toAssessment(checked<AssessmentRow>(await query.select().single()))
     },
-    async listDeadlines(courseId) {
+    async listDeadlines(courseId, userId) {
+      await requireUser(userId)
       return checked<DeadlineRow[]>(await db.from('deadlines').select().eq('course_id', courseId)
         .order('due_date').order('title').order('id')).map(toDeadline)
     },
     async createDeadline(editorId, input) {
       await requireUser(editorId)
       return toDeadline(checked<DeadlineRow>(await db.from('deadlines')
-        .insert({ course_id: input.courseId, ...deadlineFields(input) }).select().single()))
+        .insert({
+          ...deadlineFields(input),
+          course_id: input.courseId,
+          audience: input.audience ?? 'group',
+          audience_user_id: input.audience === 'user' ? editorId : null,
+        }).select().single()))
     },
     async updateDeadline(editorId, deadlineId, patch) {
       await requireUser(editorId)
@@ -444,7 +454,8 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       await requireUser(editorId)
       checked(await db.from('deadlines').delete().eq('id', deadlineId))
     },
-    async listAssessmentDeadlineLinks(assessmentIds) {
+    async listAssessmentDeadlineLinks(assessmentIds, userId) {
+      await requireUser(userId)
       if (assessmentIds.length === 0) return []
       return checked<AssessmentDeadlineRow[]>(
         await db.from('assessment_deadlines').select().in('assessment_id', assessmentIds),
@@ -452,15 +463,10 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
     },
     async linkAssessmentDeadline(editorId, assessmentId, deadlineId, role: AssessmentDeadlineRole = 'primary') {
       await requireUser(editorId)
-      if (role === 'primary') {
-        checked(await db.from('assessment_deadlines').delete()
-          .eq('assessment_id', assessmentId).eq('role', 'primary').neq('deadline_id', deadlineId))
-      }
       return toAssessmentDeadlineLink(checked<AssessmentDeadlineRow>(
-        await db.from('assessment_deadlines')
-          .upsert({ assessment_id: assessmentId, deadline_id: deadlineId, role })
-          .select()
-          .single(),
+        await db.rpc('set_assessment_deadline_link', {
+          p_assessment: assessmentId, p_deadline: deadlineId, p_role: role,
+        }).single(),
       ))
     },
     async unlinkAssessmentDeadline(editorId, assessmentId, deadlineId) {

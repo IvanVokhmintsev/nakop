@@ -27,7 +27,7 @@ export async function loadPlannerData(repo: AdssRepository, userId: string, grou
 
   const courseData = await Promise.all(courses.map(async (course) => {
     const [{ assessments, dueDateByAssessmentId }, goal] = await Promise.all([
-      loadCourseSchedule(repo, course.id),
+      loadCourseSchedule(repo, course.id, userId),
       repo.getGoal(userId, course.id),
     ])
     // MVP: flat control items; nested parentId rows are ignored if present.
