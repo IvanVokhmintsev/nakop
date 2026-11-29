@@ -101,6 +101,8 @@ function initialData(): DemoData {
     }))),
     deadlines: BI4_COURSES.flatMap((course) => course.assessments.map((assessment) => ({
       id: `deadline-${assessment.id}`,
+      audience: 'group' as const,
+      audienceUserId: null,
       courseId: course.id,
       title: assessment.title,
       dueDate: assessment.dueDate,
@@ -194,10 +196,17 @@ function requireAssessmentEditor(data: DemoData, assessmentId: string, editorId:
   return { assessment, course }
 }
 
+function canReadDeadline(data: DemoData, deadline: Deadline, userId: string): boolean {
+  const course = data.courses.find(item => item.id === deadline.courseId)
+  return Boolean(course && memberOf(data, course.groupId, userId) &&
+    (deadline.audience === 'group' || deadline.audience === 'user' && deadline.audienceUserId === userId))
+}
+
 function requireDeadlineEditor(data: DemoData, deadlineId: string, editorId: string) {
   const deadline = requireRecord(data.deadlines.find((item) => item.id === deadlineId))
   const course = requireRecord(data.courses.find((item) => item.id === deadline.courseId))
-  requireEditor(data, course.groupId, editorId)
+  if (!canReadDeadline(data, deadline, editorId)) throw new Error('Дедлайн недоступен')
+  if (deadline.audience === 'group') requireEditor(data, course.groupId, editorId)
   return { deadline, course }
 }
 
@@ -270,7 +279,13 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
   const seed = initialData()
   function read(): DemoData {
     const stored = storage.getItem(storageKey)
-    return stored === null ? structuredClone(seed) : JSON.parse(stored) as DemoData
+    if (stored === null) return structuredClone(seed)
+    const data = JSON.parse(stored) as DemoData
+    for (const deadline of data.deadlines) {
+      deadline.audience ??= 'group'
+      deadline.audienceUserId ??= null
+    }
+    return data
   }
 
   function change<T>(update: (data: DemoData) => T): T {
@@ -470,14 +485,21 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         return replace(data.assessments, assessment, (row) => row.id === assessmentId)
       })
     },
-    async listDeadlines(targetCourseId) {
-      return read().deadlines.filter((deadline) => deadline.courseId === targetCourseId)
+    async listDeadlines(targetCourseId, userId) {
+      const data = read()
+      return data.deadlines.filter(deadline =>
+        deadline.courseId === targetCourseId && canReadDeadline(data, deadline, userId),
+      )
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title, 'ru') || a.id.localeCompare(b.id))
     },
     async createDeadline(editorId, input) {
       requireUserId(editorId)
+      const audience = input.audience ?? 'group'
+      if (audience !== 'group' && audience !== 'user') throw new Error('Аудитория дедлайна недоступна')
       const deadline = validateDeadline({
         id: crypto.randomUUID(),
+        audience,
+        audienceUserId: audience === 'user' ? editorId : null,
         courseId: input.courseId,
         title: input.title,
         dueDate: input.dueDate,
@@ -487,7 +509,8 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       })
       return change((data) => {
         const course = requireRecord(data.courses.find((item) => item.id === deadline.courseId))
-        requireEditor(data, course.groupId, editorId)
+        if (audience === 'group') requireEditor(data, course.groupId, editorId)
+        else if (!memberOf(data, course.groupId, editorId)) throw new Error('Дедлайн недоступен')
         data.deadlines.push(deadline)
         return deadline
       })
@@ -501,7 +524,12 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         }
         if (Object.values(patch).every((value) => value === undefined)) throw new Error('Не указаны поля дедлайна')
         void course
-        const deadline = validateDeadline({ ...mergeDefined(current, patch), ...audit(editorId) })
+        const deadline = validateDeadline({
+          ...mergeDefined(current, patch),
+          audience: current.audience,
+          audienceUserId: current.audienceUserId,
+          ...audit(editorId),
+        })
         return replace(data.deadlines, deadline, (row) => row.id === deadlineId)
       })
     },
@@ -514,15 +542,18 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         return null
       })
     },
-    async listAssessmentDeadlineLinks(assessmentIds) {
+    async listAssessmentDeadlineLinks(assessmentIds, userId) {
+      const data = read()
       const ids = new Set(assessmentIds)
-      return read().assessmentDeadlines.filter((link) => ids.has(link.assessmentId))
+      const visible = new Set(data.deadlines.filter(deadline => canReadDeadline(data, deadline, userId)).map(deadline => deadline.id))
+      return data.assessmentDeadlines.filter(link => ids.has(link.assessmentId) && visible.has(link.deadlineId))
     },
     async linkAssessmentDeadline(editorId, assessmentId, deadlineId, role: AssessmentDeadlineRole = 'primary') {
       requireUserId(editorId)
       return change((data) => {
         const { assessment } = requireAssessmentEditor(data, assessmentId, editorId)
         const deadline = requireRecord(data.deadlines.find((item) => item.id === deadlineId))
+        if (deadline.audience !== 'group') throw new Error('К работам привязываются общие сроки')
         if (deadline.courseId !== assessment.courseId) {
           throw new Error('Дедлайн и элемент контроля должны быть в одном курсе')
         }
@@ -581,6 +612,8 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         const deadline = validateDeadline({
           id: crypto.randomUUID(),
           courseId: assessment.courseId,
+          audience: 'group',
+          audienceUserId: null,
           title: assessment.title,
           dueDate,
           sourceNote: assessment.sourceNote,

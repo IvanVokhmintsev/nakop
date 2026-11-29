@@ -18,3 +18,7 @@ enable_signup = true
 [auth.email]
 enable_signup = true
 enable_confirmations = false
+
+# Calendar clients poll without a user JWT; auth is the secret token query param.
+[functions.deadline-calendar-ics]
+verify_jwt = false

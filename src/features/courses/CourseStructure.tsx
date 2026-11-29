@@ -1,16 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { loadCourseSchedule } from '@/data/course-schedule'
+import { loadCourseSchedule, type CourseSchedule } from '@/data/course-schedule'
 import type { AdssRepository, UpsertAssessmentInput, UpsertCourseInput } from '@/data/repositories'
 import { formatModulesLabel, requireHseModules } from '@/domain/hse-modules'
 import type { Assessment, Course } from '@/domain/types'
+import { CourseDeadlines } from './CourseDeadlines'
 import { WeightSumIndicator } from './WeightSumIndicator'
 import { formatWeightPercent, sumWeightBps } from './weight-sum'
 import { buttonClass, fieldClass, labelClass, secondaryButtonClass } from './ui'
-
-interface AssessmentRowModel {
-  assessment: Assessment
-  dueDate: string | null
-}
 
 export interface CourseStructureProps {
   repository: AdssRepository
@@ -94,7 +90,10 @@ function CourseStructureView({
   addingWork = false,
   onCourseUpdated,
 }: CourseStructureProps) {
-  const [assessments, setAssessments] = useState<AssessmentRowModel[] | null>(null)
+  const [schedule, setSchedule] = useState<CourseSchedule | null>(null)
+  const assessments = schedule?.assessments
+    .filter(item => item.parentId === null)
+    .map(assessment => ({ assessment, dueDate: schedule.dueDateByAssessmentId.get(assessment.id) ?? null })) ?? null
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [writeMessage, setWriteMessage] = useState('')
@@ -113,18 +112,9 @@ function CourseStructureView({
   async function reload() {
     setError('')
     try {
-      const schedule = await loadCourseSchedule(repository, course.id)
-      setAssessments(
-        schedule.assessments
-          .filter((item) => item.parentId === null)
-          .map((assessment) => ({
-            assessment,
-            dueDate: schedule.dueDateByAssessmentId.get(assessment.id) ?? null,
-          })),
-      )
+      setSchedule(await loadCourseSchedule(repository, course.id, userId))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить элементы контроля')
-      setAssessments([])
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить работы и дедлайны')
     }
   }
 
@@ -212,7 +202,7 @@ function CourseStructureView({
   return (
     <section className="space-y-6" aria-label={`Курс ${course.title}`}>
       <header className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">{canEdit ? 'Задания и настройки курса' : 'Правила оценивания'}</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{canEdit ? 'Задания и дедлайны курса' : 'Дедлайны и правила оценивания'}</h2>
         <p className="text-sm text-slate-600">
           Общая структура курса · {formatModulesLabel(course.modules)}
           {sourceUpdated ? ` · обновлено ${sourceUpdated}` : null}
@@ -232,20 +222,20 @@ function CourseStructureView({
       {error && (
         <p role="alert" className="text-red-700">
           {error}
+          <button type="button" className="ml-2 underline" disabled={busy} onClick={() => void reload()}>Обновить данные</button>
         </p>
       )}
 
+      {schedule && <CourseDeadlines courseId={course.id} userId={userId} repository={repository}
+        schedule={schedule} canEdit={canEdit} busy={busy} setBusy={setBusy} reload={reload} />}
 
       <div className="space-y-3">
         <h3 className="text-lg font-semibold">Элементы контроля</h3>
         <p className="text-sm text-slate-600">
-          Срок сдачи — отдельный дедлайн, связанный с элементом контроля (часто 1:1, но не обязательно).
-          Формула курса пока плоская: один уровень весов без подформул.
+          В столбце «Срок» показана дата, которую использует планировщик.
         </p>
         {assessments === null ? (
-          <p role="status" className="text-slate-600">
-            Загрузка…
-          </p>
+          !error && <p role="status" className="text-slate-600">Загрузка…</p>
         ) : (
           <>
             <WeightSumIndicator totalBps={totalBps} />
@@ -616,7 +606,7 @@ function AssessmentRow({
               onSave({
                 title: title.trim(),
                 weightBps: percentToBps(weightPercent),
-                dueDate: dueDate.trim() || null,
+                dueDate: (dueDate || null) === linkedDueDate ? undefined : dueDate || null,
                 module: module.trim() ? requireHseModules([Number(module)])[0]! : null,
                 isRequired,
                 blockingMinScore: toOptionalNumber(blockingMinScore),

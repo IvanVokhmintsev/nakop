@@ -102,7 +102,7 @@ function CourseDetailView({
               <nav aria-label="Действия по курсу" className="flex flex-wrap gap-5 border-t border-slate-200 pt-4">
                 <Link className="font-medium text-indigo-800 underline" to={`/g/${groupId}/planner`}>Открыть план</Link>
                 <Link className="text-slate-700 underline" to="?view=structure">
-                  {canEdit ? 'Задания и настройки курса' : 'Правила оценивания'}
+                  {canEdit ? 'Задания и дедлайны курса' : 'Дедлайны и правила оценивания'}
                 </Link>
               </nav>
             </>

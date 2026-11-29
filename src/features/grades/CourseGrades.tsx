@@ -64,7 +64,7 @@ function CourseGradesView({
     setDrafts(new Map())
     async function load() {
       const [schedule, goal] = await Promise.all([
-        loadCourseSchedule(repository, course.id),
+        loadCourseSchedule(repository, course.id, userId),
         repository.getGoal(userId, course.id),
       ])
       const states = await repository.listAssessmentStates(
@@ -331,7 +331,7 @@ function CourseGradesView({
           </>
         ) : (
           <p className="text-sm text-slate-600">
-            Работ пока нет. Их добавляет владелец или редактор в разделе «Задания и настройки курса».
+            Работ пока нет. Их добавляет владелец или редактор в разделе «Задания и дедлайны курса».
           </p>
         )}
       </div>

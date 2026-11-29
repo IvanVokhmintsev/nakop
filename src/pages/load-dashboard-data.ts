@@ -32,6 +32,7 @@ export interface CourseRisk {
 }
 
 export interface DashboardDeadline {
+  /** Stable calendar key. Personal entries use the deadline ID. */
   assessmentId: string
   courseId: string
   courseTitle: string
@@ -97,7 +98,7 @@ function flatAssessments(assessments: Assessment[]): Assessment[] {
 
 async function loadCourseBundle(repo: AdssRepository, userId: string, course: Course) {
   const [{ assessments, dueDateByAssessmentId }, goal] = await Promise.all([
-    loadCourseSchedule(repo, course.id),
+    loadCourseSchedule(repo, course.id, userId),
     repo.getGoal(userId, course.id),
   ])
   const items = flatAssessments(assessments)
