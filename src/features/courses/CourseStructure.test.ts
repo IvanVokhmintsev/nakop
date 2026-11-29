@@ -21,7 +21,7 @@ describe('CourseStructure', () => {
       canEdit: true,
     }))
 
-    await screen.findByText('Контрольная')
+    await screen.findByRole('cell', { name: /^Контрольная$/ })
     expect(screen.queryByText(/минут/i)).toBeNull()
     expect(screen.queryByText(/трудозатрат/i)).toBeNull()
   })
