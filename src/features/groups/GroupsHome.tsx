@@ -185,7 +185,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
                 <select id="active-cohort" className={fieldClass} value={cohortId}
                   disabled={busy} onChange={event => setCohortId(event.target.value)}>
                   {cohorts.map(cohort => (
-                    <option key={cohort.id} value={cohort.id}>{formatGroupCohortLabel(cohort)}</option>
+                    <option key={cohort.id} value={cohort.id}>{cohort.admissionYear} · {cohort.specialtyName}</option>
                   ))}
                 </select>
               </div>
