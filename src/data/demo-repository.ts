@@ -5,6 +5,7 @@ import type {
   AssessmentDeadlineLink,
   AssessmentDeadlineRole,
   Course,
+  CourseReview,
   Deadline,
   GroupMember,
   Profile,
@@ -15,7 +16,15 @@ import type {
   UserAssessmentState,
   UserCourseGoal,
 } from '@/domain/types'
-import { assessmentStatusSchema, availableMinutesSchema, httpUrlSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
+import {
+  assessmentStatusSchema,
+  availableMinutesSchema,
+  difficultySchema,
+  effortMinutesSchema,
+  httpUrlSchema,
+  scoreSchema,
+  weightBpsSchema,
+} from '@/domain/validation'
 import {
   BI4_ADMISSION_YEAR,
   BI4_COHORT_ID,
@@ -29,11 +38,15 @@ import {
   BI4_SPECIALTY_NAME,
   BI4_TERM,
 } from './bi4-demo-seed'
-import type { AdssRepository, CohortSelection } from './repositories'
+import type { AdssRepository, CohortSelection, UpsertCourseReviewInput } from './repositories'
 import { validateMinutes } from './repository-validation'
 
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001'
-const storageKey = 'adss-demo-v9'
+/** Synthetic past reviewers — demo-only identities, not login accounts. */
+const DEMO_REVIEWER_A = '00000000-0000-4000-8000-0000000000a1'
+const DEMO_REVIEWER_B = '00000000-0000-4000-8000-0000000000a2'
+const DEMO_REVIEWER_C = '00000000-0000-4000-8000-0000000000a3'
+const storageKey = 'adss-demo-v10'
 
 interface DemoData {
   profiles: Record<string, Profile>
@@ -49,6 +62,7 @@ interface DemoData {
   goals: UserCourseGoal[]
   states: UserAssessmentState[]
   capacity: StudyCapacity[]
+  reviews: CourseReview[]
 }
 
 function initialData(): DemoData {
@@ -121,6 +135,69 @@ function initialData(): DemoData {
     goals: [],
     states: [],
     capacity: [],
+    // Synthetic «демо» reviews for UC-05 acceptance paths (0 / 1–2 / ≥3).
+    reviews: [
+      {
+        id: '00000000-0000-4000-8000-000000000200',
+        authorId: DEMO_REVIEWER_A,
+        courseId: '00000000-0000-4000-8000-000000000031',
+        assessmentId: null,
+        effortMinutes: 180,
+        difficulty: 4,
+        comment: 'Демо: много чтения к семинарам, проект съедает декабрь.',
+        createdAt: '2025-12-20T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000201',
+        authorId: DEMO_REVIEWER_B,
+        courseId: '00000000-0000-4000-8000-000000000031',
+        assessmentId: null,
+        effortMinutes: 240,
+        difficulty: 5,
+        comment: 'Демо: экзамен жёсткий, но веса понятные.',
+        createdAt: '2025-12-22T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000202',
+        authorId: DEMO_REVIEWER_C,
+        courseId: '00000000-0000-4000-8000-000000000031',
+        assessmentId: null,
+        effortMinutes: 120,
+        difficulty: 3,
+        comment: 'Демо: при раннем старте проекта нагрузка терпимая.',
+        createdAt: '2026-01-10T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000203',
+        authorId: DEMO_REVIEWER_A,
+        courseId: '00000000-0000-4000-8000-000000000033',
+        assessmentId: null,
+        effortMinutes: 90,
+        difficulty: 2,
+        comment: 'Демо: один отзыв — мало данных.',
+        createdAt: '2025-11-01T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000204',
+        authorId: DEMO_REVIEWER_A,
+        courseId: '00000000-0000-4000-8000-000000000030',
+        assessmentId: null,
+        effortMinutes: 60,
+        difficulty: 3,
+        comment: 'Демо: два отзыва — всё ещё мало данных.',
+        createdAt: '2025-10-15T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000205',
+        authorId: DEMO_REVIEWER_B,
+        courseId: '00000000-0000-4000-8000-000000000030',
+        assessmentId: null,
+        effortMinutes: 100,
+        difficulty: 4,
+        comment: 'Демо: второй отзыв по менеджменту данных.',
+        createdAt: '2025-10-18T00:00:00.000Z',
+      },
+    ],
   }
 }
 
@@ -757,5 +834,100 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         (entry) => entry.userId === userId && entry.date === date,
       ))
     },
+    async listCourseReviews(courseId, userId) {
+      requireUserId(userId)
+      const data = read()
+      const course = requireRecord(data.courses.find((item) => item.id === courseId))
+      if (!memberOf(data, course.groupId, userId)) throw new Error('Нет доступа к отзывам курса')
+      return data.reviews
+        .filter((row) => row.courseId === courseId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+    },
+    async upsertCourseReview(authorId, input) {
+      requireUserId(authorId)
+      return change((data) => upsertDemoCourseReview(data, authorId, input))
+    },
+    async deleteCourseReview(authorId, reviewId) {
+      requireUserId(authorId)
+      change((data) => {
+        const existing = requireRecord(data.reviews.find((row) => row.id === reviewId))
+        if (existing.authorId !== authorId) throw new Error('Можно удалять только свой отзыв')
+        data.reviews = data.reviews.filter((row) => row.id !== reviewId)
+        return null
+      })
+    },
   }
+}
+
+function upsertDemoCourseReview(
+  data: DemoData,
+  authorId: string,
+  input: UpsertCourseReviewInput,
+): CourseReview {
+  const course = requireRecord(data.courses.find((item) => item.id === input.courseId))
+  if (!memberOf(data, course.groupId, authorId)) throw new Error('Нет доступа к отзывам курса')
+
+  const assessmentId = input.assessmentId === undefined ? null : input.assessmentId
+  if (assessmentId !== null) {
+    const assessment = requireRecord(data.assessments.find((item) => item.id === assessmentId))
+    if (assessment.courseId !== course.id) throw new Error('Элемент контроля не из этого курса')
+  }
+
+  const effortMinutes = normalizeOptionalMinutes(input.effortMinutes)
+  const difficulty = normalizeOptionalDifficulty(input.difficulty)
+  const comment = normalizeOptionalComment(input.comment)
+  if (effortMinutes === null && difficulty === null && comment === null) {
+    throw new Error('Укажите трудозатраты, сложность или комментарий')
+  }
+
+  const existingById = input.id
+    ? data.reviews.find((row) => row.id === input.id)
+    : undefined
+  if (input.id && (!existingById || existingById.authorId !== authorId)) {
+    throw new Error('Отзыв недоступен')
+  }
+
+  const matchKey = (row: CourseReview) =>
+    row.authorId === authorId
+    && row.courseId === course.id
+    && row.assessmentId === assessmentId
+
+  const previous = existingById ?? data.reviews.find(matchKey)
+  if (previous && previous.authorId !== authorId) throw new Error('Отзыв недоступен')
+
+  const entry: CourseReview = {
+    id: previous?.id ?? crypto.randomUUID(),
+    authorId,
+    courseId: course.id,
+    assessmentId,
+    effortMinutes,
+    difficulty,
+    comment,
+    createdAt: previous?.createdAt ?? new Date().toISOString(),
+  }
+
+  const duplicate = data.reviews.find(
+    (row) => row.id !== entry.id && matchKey(row),
+  )
+  if (duplicate) throw new Error('Отзыв по этому предмету уже есть')
+
+  return replace(data.reviews, entry, (row) => row.id === entry.id)
+}
+
+function normalizeOptionalMinutes(value: number | null | undefined): number | null {
+  if (value === undefined || value === null) return null
+  return effortMinutesSchema.parse(value)
+}
+
+function normalizeOptionalDifficulty(value: number | null | undefined): number | null {
+  if (value === undefined || value === null) return null
+  return difficultySchema.parse(value)
+}
+
+function normalizeOptionalComment(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null
+  const text = value.trim()
+  if (!text) return null
+  if ([...text].length > 2000) throw new Error('Комментарий слишком длинный')
+  return text
 }

@@ -18,6 +18,19 @@ export const availableMinutesSchema = z
   .min(0)
   .max(1440)
 
+/** Course review difficulty (SPEC §4: 1..5). */
+export const difficultySchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(5)
+
+export const effortMinutesSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(10080)
+
 export const assessmentStatusSchema = z.enum([
   'pending',
   'in_progress',

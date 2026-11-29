@@ -6,6 +6,8 @@ import type { Course, GroupMember } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 import { CourseStructure } from '@/features/courses'
 import { CourseGrades } from '@/features/grades'
+import { CourseReviews } from '@/features/reviews'
+import { isSupabaseConfigured } from '@/lib/supabase'
 import { ErrorBlock, LoadingBlock } from '@/components/StatusBlock'
 
 export function CourseDetailPage({ identity }: { identity: AuthIdentity }) {
@@ -99,6 +101,12 @@ function CourseDetailView({
           ) : (
             <>
               <CourseGrades selectedWorkId={params.get('work')} repository={repository} userId={identity.userId} course={course} />
+              <CourseReviews
+                repository={repository}
+                userId={identity.userId}
+                course={course}
+                demoMode={!isSupabaseConfigured()}
+              />
               <nav aria-label="Действия по курсу" className="flex flex-wrap gap-5 border-t border-slate-200 pt-4">
                 <Link className="font-medium text-indigo-800 underline" to={`/g/${groupId}/planner`}>Открыть план</Link>
                 <Link className="text-slate-700 underline" to="?view=structure">

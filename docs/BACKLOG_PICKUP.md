@@ -8,7 +8,7 @@
 | 1 | UI добавления дедлайнов (связь с ЭК, описание) | **G** | #44 | `cursor/pickup-deadlines-ui-8903` | Модель уже есть (`Deadline` + links) |
 | 1 | Audience дедлайна: user / group / cohort | **H** | #45 | `cursor/pickup-deadline-audience-8903` | Нужен contract + RLS |
 | 1 | Сначала вступление в поток, потом группы | **I** | #46 | `cursor/pickup-cohort-enrollment-8903` | `ProgramCohort` есть, user membership нет |
-| 2 | Оценка сложности предмета (начало года) | **J** | #47 | `cursor/pickup-course-difficulty-8903` | ADR + тонкий MVP (reviews); статистики нет |
+| 2 | Оценка сложности предмета (начало года) | **J** | #47 | `cursor/pickup-course-difficulty-8903` | В работе: ADR + UC-05 reviews MVP |
 | 3 | QA синхронизации календаря на реальном примере | **K** | #48 | `cursor/pickup-calendar-qa-8903` | После merge/deploy #39 |
 | 4 | Нужен ли capacity/план времени в MVP? | **L** | #49 | `cursor/pickup-capacity-mvp-review-8903` | Решение B: минуты → SHOULD, движок сохранён |
 | 5 | Презентация + демо-видео | **M** | #50 | `cursor/pickup-demo-presentation-8903` | Артефакты по ссылкам, не бинарники в git |

@@ -121,4 +121,31 @@ describe('demo repository', () => {
       expect(assessments.every((item) => item.defaultEffortMinutes === null)).toBe(true)
     }
   })
+
+  it('lists seeded course reviews and upserts the signed-in user review', async () => {
+    const repo = createDemoRepository(memoryStorage())
+    const courses = await repo.listCourses((await repo.listMyGroups(DEMO_USER_ID))[0]!.id)
+    const strategic = courses.find((item) => item.courseKey === BI4_GRADE_COURSE_KEY)!
+    const philosophy = courses.find((item) => item.courseKey === 'bi4-philosophy')!
+
+    expect(await repo.listCourseReviews(strategic.id, DEMO_USER_ID)).toHaveLength(3)
+    expect(await repo.listCourseReviews(philosophy.id, DEMO_USER_ID)).toHaveLength(0)
+
+    const saved = await repo.upsertCourseReview(DEMO_USER_ID, {
+      courseId: philosophy.id,
+      effortMinutes: 75,
+      difficulty: 3,
+      comment: 'Мой отзыв',
+    })
+    expect(saved).toMatchObject({
+      authorId: DEMO_USER_ID,
+      courseId: philosophy.id,
+      effortMinutes: 75,
+      difficulty: 3,
+    })
+    expect(await repo.listCourseReviews(philosophy.id, DEMO_USER_ID)).toHaveLength(1)
+
+    await repo.deleteCourseReview(DEMO_USER_ID, saved.id)
+    expect(await repo.listCourseReviews(philosophy.id, DEMO_USER_ID)).toHaveLength(0)
+  })
 })

@@ -8,6 +8,7 @@ import type {
   AssessmentDeadlineLink,
   AssessmentDeadlineRole,
   Course,
+  CourseReview,
   Deadline,
   DeadlineAudience,
   GroupMember,
@@ -185,6 +186,24 @@ export interface AdssRepository {
     date: string,
     availableMinutes: number,
   ): Promise<StudyCapacity>
+
+  /** In-group course reviews (UC-05). Does not affect grades or weights. */
+  listCourseReviews(courseId: string, userId: string): Promise<CourseReview[]>
+  upsertCourseReview(
+    authorId: string,
+    input: UpsertCourseReviewInput,
+  ): Promise<CourseReview>
+  deleteCourseReview(authorId: string, reviewId: string): Promise<void>
+}
+
+export interface UpsertCourseReviewInput {
+  /** When set, updates that row (must belong to authorId). */
+  id?: string
+  courseId: string
+  assessmentId?: string | null
+  effortMinutes?: number | null
+  difficulty?: number | null
+  comment?: string | null
 }
 
 export type EditorRole = Extract<GroupRole, 'owner' | 'editor'>
