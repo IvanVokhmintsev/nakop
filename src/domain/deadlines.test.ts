@@ -10,6 +10,7 @@ function deadline(partial: Pick<Deadline, 'id' | 'dueDate'> & Partial<Deadline>)
   return {
     audience: 'group',
     audienceUserId: null,
+    audienceCohortId: null,
     courseId: 'course-1',
     title: partial.title ?? partial.id,
     sourceNote: null,

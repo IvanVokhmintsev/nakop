@@ -40,7 +40,7 @@ export function TodayPage({ identity }: { identity: AuthIdentity }) {
         <header className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Сегодня</h1>
           <p className="text-sm text-slate-600">
-            Общий календарь дедлайнов по всем группам, в которых вы состоите.
+            Дедлайны ваших групп и потоков.
             {data && data.groups.length > 0
               ? ` Сейчас подключено групп: ${data.groups.length}.`
               : ''}
@@ -54,23 +54,23 @@ export function TodayPage({ identity }: { identity: AuthIdentity }) {
         ) : null}
         {!data && !error ? <LoadingBlock className="mt-4">Собираем дедлайны…</LoadingBlock> : null}
 
-        {data && data.groups.length === 0 ? (
-          <EmptyBlock className="mt-6" title="Пока нет групп">
-            <p>Вступите в группу или создайте свою — дедлайны появятся здесь.</p>
+        {data && !data.hasCohorts ? (
+          <EmptyBlock className="mt-6" title="Пока нет потоков">
+            <p>Вступите в поток, чтобы увидеть его общие дедлайны и выбрать группу.</p>
             <Link className="font-medium underline-offset-2 hover:underline" to="/groups">
               К группам
             </Link>
           </EmptyBlock>
         ) : null}
 
-        {data && data.groups.length > 0 ? (
+        {data && data.hasCohorts ? (
           <>
             <DeadlineCalendarBoard
               today={data.today}
               nearest={data.deadlines.nearest}
               following={data.deadlines.following}
               userId={identity.userId}
-              subtitle="Дедлайны всех ваших групп в одной сетке. У каждой работы указана группа."
+              subtitle="У каждого дедлайна указано, откуда он добавлен."
             />
             {activeGroup ? (
               <p className="mt-6 text-sm text-slate-600">

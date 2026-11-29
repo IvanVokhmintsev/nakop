@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { resolveCalendarFeed, type CalendarFeedLinks } from '@/data/calendar-feed'
+import { httpUrlSchema } from '@/domain/validation'
 import { buildDeadlineCalendarIcs } from '@/domain/deadline-ics'
 import { downloadTextFile } from '@/lib/download-text-file'
 import { EmptyBlock } from '@/components/StatusBlock'
@@ -11,6 +12,15 @@ import {
   shiftMonth,
   WEEKDAY_LABELS,
 } from './deadline-calendar'
+
+function DeadlineTitle({ item }: { item: DashboardDeadline }) {
+  if (item.canOpenCourse === false) return <span className="font-medium">{item.title}</span>
+  return (
+    <Link className="font-medium underline-offset-2 hover:underline" to={`/g/${item.groupId}/courses/${item.courseId}`}>
+      {item.title}
+    </Link>
+  )
+}
 
 export function DeadlineCalendarBoard({
   today,
@@ -49,12 +59,8 @@ export function DeadlineCalendarBoard({
       {nearest ? (
         <p className="mt-3 text-sm text-slate-700">
           Ближайший:{' '}
-          <Link
-            className="font-medium underline-offset-2 hover:underline"
-            to={`/g/${nearest.groupId}/courses/${nearest.courseId}`}
-          >
-            {nearest.title}
-          </Link>
+          <DeadlineTitle item={nearest} />
+          {nearest.cohortWide && ' · Весь поток'}
           {nearest.groupName ? ` · ${nearest.groupName}` : ''}
           {' · '}
           <time dateTime={nearest.dueDate}>{formatDeadlineDate(nearest.dueDate, today)}</time>
@@ -171,28 +177,30 @@ export function DeadlineCalendarBoard({
         </h3>
         {selectedItems.length > 0 ? (
           <ol className="mt-2 divide-y divide-slate-200 border-y border-slate-200">
-            {selectedItems.map((item) => (
-              <li
-                key={item.assessmentId}
-                className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <Link
-                    className="font-medium underline-offset-2 hover:underline"
-                    to={`/g/${item.groupId}/courses/${item.courseId}`}
-                  >
-                    {item.title}
-                  </Link>
-                  <p className="text-sm text-slate-600">
-                    {item.courseTitle}
-                    {item.groupName ? ` · ${item.groupName}` : ''}
+            {selectedItems.map((item) => {
+              const source = httpUrlSchema.safeParse(item.sourceUrl)
+              return (
+                <li
+                  key={item.assessmentId}
+                  className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <DeadlineTitle item={item} />
+                    <p className="text-sm text-slate-600">
+                      {item.courseTitle}
+                      {item.groupName ? ` · ${item.groupName}` : ''}
+                      {item.cohortWide && ' · Весь поток'}
+                    </p>
+                    {item.sourceNote && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.sourceNote}</p>}
+                    {source.success && <a className="text-sm text-indigo-800 underline" href={source.data}
+                      target="_blank" rel="noreferrer">Источник</a>}
+                  </div>
+                  <p className="shrink-0 text-sm text-slate-700">
+                    {deadlineOffsetLabel(today, item.dueDate)}
                   </p>
-                </div>
-                <p className="shrink-0 text-sm text-slate-700">
-                  {deadlineOffsetLabel(today, item.dueDate)}
-                </p>
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ol>
         ) : (
           <p className="mt-2 text-sm text-slate-600">На этот день дедлайнов нет.</p>

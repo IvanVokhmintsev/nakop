@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { CourseSchedule } from '@/data/course-schedule'
 import type { AdssRepository } from '@/data/repositories'
 import { APP_TIMEZONE } from '@/domain/scheduling'
-import type { AssessmentDeadlineRole, Deadline } from '@/domain/types'
+import type { AssessmentDeadlineRole, Deadline, DeadlineAudience } from '@/domain/types'
 import { httpUrlSchema } from '@/domain/validation'
 import { buttonClass, fieldClass, labelClass, secondaryButtonClass } from './ui'
 
@@ -10,6 +10,12 @@ const roles: Record<AssessmentDeadlineRole, string> = {
   primary: 'Основной',
   soft: 'Мягкий',
   info: 'Информационный',
+}
+
+const audienceLabels: Record<DeadlineAudience, string> = {
+  user: 'Только мне',
+  group: 'Всей группе',
+  cohort: 'Весь поток',
 }
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
@@ -37,7 +43,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
   const [editor, setEditor] = useState<{ deadlineId: string | null } | null>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const formOpen = editor !== null
-  const [audience, setAudience] = useState<'group' | 'user'>(canEdit ? 'group' : 'user')
+  const [audience, setAudience] = useState<DeadlineAudience>(canEdit ? 'group' : 'user')
   const [draft, setDraft] = useState(emptyDraft)
   const [workId, setWorkId] = useState('')
   const [role, setRole] = useState<AssessmentDeadlineRole>('primary')
@@ -57,7 +63,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
 
   function open(deadline?: Deadline) {
     setEditor({ deadlineId: deadline?.id ?? null })
-    setAudience(deadline ? (deadline.audience === 'user' ? 'user' : 'group') : canEdit ? 'group' : 'user')
+    setAudience(deadline?.audience ?? (canEdit ? 'group' : 'user'))
     setDraft(deadline ? {
       title: deadline.title, dueDate: deadline.dueDate,
       sourceNote: deadline.sourceNote ?? '', sourceUrl: deadline.sourceUrl ?? '',
@@ -138,13 +144,17 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
                 <div className={`${labelClass} sm:col-span-2`}>
                   <label htmlFor={audienceId}>Кому виден дедлайн</label>
                   <select id={audienceId} className={fieldClass} value={audience}
-                    onChange={event => setAudience(event.target.value === 'user' ? 'user' : 'group')}>
-                    <option value="group">Всей группе</option>
-                    <option value="user">Только мне</option>
+                    onChange={event => setAudience(event.target.value as DeadlineAudience)}>
+                    {Object.entries(audienceLabels).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
                   </select>
+                  {audience === 'cohort' && <p className="text-slate-600">
+                    Срок появится в календаре участников потока этой группы.
+                  </p>}
                 </div>
               ) : (
-                <p className="text-sm text-slate-600 sm:col-span-2">{audience === 'user' ? 'Только мне' : 'Всей группе'}</p>
+                <p className="text-sm text-slate-600 sm:col-span-2">{audienceLabels[audience]}</p>
               )}
               <label className={labelClass}>Название дедлайна
                 <input ref={titleInput} className={fieldClass} required value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} />
@@ -230,6 +240,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
               const title = titlesById.get(link.assessmentId)
               return link.deadlineId === deadline.id && title ? [{ ...link, title }] : []
             })
+            const editable = deadline.audience === 'user' ? deadline.audienceUserId === userId : canEdit
             return (
               <li key={deadline.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
                 <div className="min-w-0 break-words">
@@ -237,7 +248,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
                   <time dateTime={deadline.dueDate} className="block text-sm text-slate-600">
                     {dateFormat.format(new Date(deadline.dueDate + 'T00:00:00Z'))}
                   </time>
-                  {deadline.audience === 'user' && <p className="text-sm font-medium text-indigo-800">Личный дедлайн</p>}
+                  {deadline.audience !== 'group' && <p className="text-sm font-medium text-indigo-800">{audienceLabels[deadline.audience]}</p>}
                   {deadline.sourceNote && <p className="mt-1 whitespace-pre-wrap text-sm">{deadline.sourceNote}</p>}
                   {source.success && <a href={source.data} target="_blank" rel="noreferrer"
                     className="text-sm text-indigo-800 underline">Источник</a>}
@@ -247,7 +258,7 @@ export function CourseDeadlines({ courseId, userId, repository, schedule, canEdi
                     </ul>
                   ) : deadline.audience === 'group' && <p className="mt-1 text-sm text-slate-600">Без привязки к работе</p>}
                 </div>
-                {editor === null && (deadline.audience === 'group' && canEdit || deadline.audience === 'user' && deadline.audienceUserId === userId) && <button type="button" className={secondaryButtonClass} disabled={busy}
+                {editor === null && editable && <button type="button" className={secondaryButtonClass} disabled={busy}
                   aria-label={`Изменить дедлайн «${deadline.title}»`} onClick={() => open(deadline)}>Изменить</button>}
               </li>
             )

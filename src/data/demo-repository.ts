@@ -105,6 +105,7 @@ function initialData(): DemoData {
       id: `deadline-${assessment.id}`,
       audience: 'group' as const,
       audienceUserId: null,
+      audienceCohortId: null,
       courseId: course.id,
       title: assessment.title,
       dueDate: assessment.dueDate,
@@ -199,6 +200,9 @@ function requireAssessmentEditor(data: DemoData, assessmentId: string, editorId:
 }
 
 function canReadDeadline(data: DemoData, deadline: Deadline, userId: string): boolean {
+  if (deadline.audience === 'cohort') {
+    return deadline.audienceCohortId !== null && enrolledIn(data, userId, deadline.audienceCohortId)
+  }
   const course = data.courses.find(item => item.id === deadline.courseId)
   return Boolean(course && memberOf(data, course.groupId, userId) &&
     (deadline.audience === 'group' || deadline.audience === 'user' && deadline.audienceUserId === userId))
@@ -208,7 +212,7 @@ function requireDeadlineEditor(data: DemoData, deadlineId: string, editorId: str
   const deadline = requireRecord(data.deadlines.find((item) => item.id === deadlineId))
   const course = requireRecord(data.courses.find((item) => item.id === deadline.courseId))
   if (!canReadDeadline(data, deadline, editorId)) throw new Error('Дедлайн недоступен')
-  if (deadline.audience === 'group') requireEditor(data, course.groupId, editorId)
+  if (deadline.audience !== 'user') requireEditor(data, course.groupId, editorId)
   return { deadline, course }
 }
 
@@ -298,6 +302,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     for (const deadline of data.deadlines) {
       deadline.audience ??= 'group'
       deadline.audienceUserId ??= null
+      deadline.audienceCohortId ??= null
     }
     return data
   }
@@ -530,6 +535,20 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         return replace(data.assessments, assessment, (row) => row.id === assessmentId)
       })
     },
+    async listCohortDeadlineEvents(userId) {
+      const data = read()
+      return data.deadlines.flatMap(deadline => {
+        if (deadline.audience !== 'cohort' || !canReadDeadline(data, deadline, userId)) return []
+        const course = requireRecord(data.courses.find(item => item.id === deadline.courseId))
+        const group = requireRecord(data.groups.find(item => item.id === course.groupId))
+        return [{
+          deadlineId: deadline.id, title: deadline.title, dueDate: deadline.dueDate,
+          sourceNote: deadline.sourceNote, sourceUrl: deadline.sourceUrl,
+          courseId: course.id, courseTitle: course.title, groupId: group.id, groupName: group.name,
+          canOpenCourse: Boolean(memberOf(data, group.id, userId)),
+        }]
+      })
+    },
     async listDeadlines(targetCourseId, userId) {
       const data = read()
       return data.deadlines.filter(deadline =>
@@ -540,11 +559,12 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     async createDeadline(editorId, input) {
       requireUserId(editorId)
       const audience = input.audience ?? 'group'
-      if (audience !== 'group' && audience !== 'user') throw new Error('Аудитория дедлайна недоступна')
+      if (!['group', 'user', 'cohort'].includes(audience)) throw new Error('Аудитория дедлайна недоступна')
       const deadline = validateDeadline({
         id: crypto.randomUUID(),
         audience,
         audienceUserId: audience === 'user' ? editorId : null,
+        audienceCohortId: null,
         courseId: input.courseId,
         title: input.title,
         dueDate: input.dueDate,
@@ -554,8 +574,11 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       })
       return change((data) => {
         const course = requireRecord(data.courses.find((item) => item.id === deadline.courseId))
-        if (audience === 'group') requireEditor(data, course.groupId, editorId)
+        if (audience !== 'user') requireEditor(data, course.groupId, editorId)
         else if (!memberOf(data, course.groupId, editorId)) throw new Error('Дедлайн недоступен')
+        if (audience === 'cohort') {
+          deadline.audienceCohortId = requireRecord(data.groups.find(group => group.id === course.groupId)).cohortId
+        }
         data.deadlines.push(deadline)
         return deadline
       })
@@ -573,6 +596,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
           ...mergeDefined(current, patch),
           audience: current.audience,
           audienceUserId: current.audienceUserId,
+          audienceCohortId: current.audienceCohortId,
           ...audit(editorId),
         })
         return replace(data.deadlines, deadline, (row) => row.id === deadlineId)
@@ -659,6 +683,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
           courseId: assessment.courseId,
           audience: 'group',
           audienceUserId: null,
+          audienceCohortId: null,
           title: assessment.title,
           dueDate,
           sourceNote: assessment.sourceNote,

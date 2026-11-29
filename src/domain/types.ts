@@ -117,6 +117,7 @@ export interface Deadline {
   courseId: string
   audience: DeadlineAudience
   audienceUserId: string | null
+  audienceCohortId: string | null
   title: string
   /** Inclusive calendar day; unknown deadlines are simply not stored. */
   dueDate: string
