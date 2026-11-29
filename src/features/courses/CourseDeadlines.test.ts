@@ -68,6 +68,7 @@ it('lets a student create a personal deadline without modifying shared deadlines
   await repository.createDeadline(DEMO_USER_ID, {
     courseId: course!.id, title: 'Объявление о сдаче', dueDate: '2026-12-05',
   })
+  await repository.joinCohort('student', group!)
   await repository.joinGroup('student', group!.id)
   render(createElement(CourseStructure, { repository, userId: 'student', course: course!, canEdit: false }))
   const region = within(await screen.findByRole('region', { name: 'Дедлайны курса' }))

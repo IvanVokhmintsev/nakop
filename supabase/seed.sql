@@ -19,6 +19,10 @@ insert into public.program_cohorts (id, specialty_id, admission_year)
 values ('00000000-0000-4000-8000-000000000021', '00000000-0000-4000-8000-000000000020', 2023)
 on conflict (id) do nothing;
 
+insert into public.cohort_members (user_id, cohort_id)
+values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000021')
+on conflict (user_id, cohort_id) do nothing;
+
 insert into public.study_groups (id, name, cohort_id, owner_id)
 values (
   '00000000-0000-4000-8000-000000000002',

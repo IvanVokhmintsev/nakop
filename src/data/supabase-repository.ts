@@ -144,8 +144,13 @@ function checked<T>(result: { data: unknown; error: { message: string; code?: st
         'Специальность не найдена',
         'Проверьте введённые данные',
         'Изменять группу может только владелец или редактор',
+        'Сначала вступите в поток этой группы',
+        'Сначала выйдите из групп этого потока',
       ]
       throw new Error(safeMessages.includes(result.error.message) ? result.error.message : 'Нет доступа для этой операции')
+    }
+    if (result.error.code === '23503' && result.error.message.includes('group_members_enrollment_fkey')) {
+      throw new Error('Все участники группы должны вступить в новый поток')
     }
     if (result.error.code?.startsWith('22') || result.error.code?.startsWith('23')) {
       throw new Error('Проверьте введённые данные')
@@ -334,6 +339,31 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
     },
     async listSpecialties() {
       return checked<SpecialtyRow[]>(await db.from('specialties').select().order('name').order('id')).map(toSpecialty)
+    },
+    async listMyCohorts(userId) {
+      await requireUser(userId)
+      const rows = checked<{
+        program_cohorts: { id: string; admission_year: number; specialties: { id: string; name: string } }
+      }[]>(await db.from('cohort_members')
+        .select('program_cohorts!inner(id,admission_year,specialties!inner(id,name))')
+        .eq('user_id', userId)
+        .order('joined_at'))
+      return rows.map(({ program_cohorts: row }) => ({
+        id: row.id, admissionYear: row.admission_year,
+        specialtyId: row.specialties.id, specialtyName: row.specialties.name,
+      }))
+    },
+    async joinCohort(userId, input) {
+      await requireUser(userId)
+      return checked<string>(await db.rpc('join_cohort', {
+        p_admission_year: input.admissionYear,
+        p_specialty_id: input.specialtyId ?? null,
+        p_specialty_name: input.specialtyName ?? null,
+      }))
+    },
+    async leaveCohort(userId, cohortId) {
+      await requireUser(userId)
+      checked(await db.rpc('leave_cohort', { p_cohort_id: cohortId }))
     },
     async listMyGroups(userId) {
       await requireUser(userId)

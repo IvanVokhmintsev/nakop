@@ -36,6 +36,7 @@ describe('loadDashboardData', () => {
   it('leads the owner and a newly joined editor to course setup', async () => {
     const repo = createDemoRepository(createMemoryStorage())
     const [specialty] = await repo.listSpecialties()
+    await repo.joinCohort(DEMO_USER_ID, { specialtyId: specialty!.id, admissionYear: 2024 })
     const { group } = await repo.createGroup(DEMO_USER_ID, {
       name: 'Демо группа', specialtyId: specialty!.id, admissionYear: 2024,
     })
@@ -45,6 +46,7 @@ describe('loadDashboardData', () => {
       groupId: group.id, title: 'Демо курс', term: '2026', passingScore: 4, gradingSupported: true,
     })
     expect(dashboardNextStep(await load(DEMO_USER_ID)).href).toBe(`/g/${group.id}/courses/${course.id}?view=structure&add=work`)
+    await repo.joinCohort('student', group)
     await repo.joinGroup('student', group.id)
     expect(dashboardNextStep(await load('student')).href).toBe(
       `/g/${group.id}/courses/${course.id}?view=structure&add=work`,

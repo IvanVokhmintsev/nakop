@@ -32,6 +32,7 @@ describe('loadTodayDeadlines', () => {
     const repo = createDemoRepository(createMemoryStorage())
     const [specialty] = await repo.listSpecialties()
     const year = admissionYearOptions()[0]!
+    await repo.joinCohort(DEMO_USER_ID, { specialtyId: specialty!.id, admissionYear: year })
     const { group: extra } = await repo.createGroup(DEMO_USER_ID, {
       name: 'Вторая группа',
       specialtyId: specialty!.id,

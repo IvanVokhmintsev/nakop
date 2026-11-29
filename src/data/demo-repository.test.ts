@@ -40,6 +40,8 @@ describe('demo repository', () => {
     const storage = memoryStorage()
     const repo = createDemoRepository(storage)
     const studentId = '11111111-1111-4111-8111-111111111111'
+    await repo.joinCohort(DEMO_USER_ID, { specialtyName: 'Бизнес-информатика', admissionYear: 2024 })
+    await repo.joinCohort(studentId, { specialtyName: 'Бизнес-информатика', admissionYear: 2024 })
     const { group } = await repo.createGroup(DEMO_USER_ID, {
       name: 'Демо: тест',
       specialtyName: 'Бизнес-информатика',
@@ -86,6 +88,8 @@ describe('demo repository', () => {
       '2026-12-02',
     )).rejects.toThrow()
 
+    await repo.joinCohort(DEMO_USER_ID, { specialtyId: group.specialtyId, admissionYear: 2023 })
+    await repo.joinCohort(studentId, { specialtyId: group.specialtyId, admissionYear: 2023 })
     const updated = await repo.updateGroup(DEMO_USER_ID, group.id, {
       name: 'Демо: обновлено',
       specialtyId: group.specialtyId,
