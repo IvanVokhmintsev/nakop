@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
+import { currentHseModule } from '@/domain/hse-modules'
 import type { AuthIdentity } from '@/features/auth'
 import { NakopOverview, loadNakopData, type NakopData } from '@/features/nakop'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/StatusBlock'
@@ -12,8 +13,10 @@ export function NakopPage({ identity }: { identity: AuthIdentity }) {
 
 function NakopView({ identity, groupId }: { identity: AuthIdentity; groupId: string }) {
   const repository = useMemo(() => createRepository(), [])
+  const currentModule = useMemo(() => currentHseModule(), [])
   const [data, setData] = useState<NakopData | null>(null)
   const [error, setError] = useState('')
+  const [showOthers, setShowOthers] = useState(false)
 
   async function reload() {
     setError('')
@@ -64,7 +67,13 @@ function NakopView({ identity, groupId }: { identity: AuthIdentity; groupId: str
               </Link>
             </EmptyBlock>
           ) : (
-            <NakopOverview data={data} groupId={groupId} />
+            <NakopOverview
+              data={data}
+              groupId={groupId}
+              currentModule={currentModule}
+              showOthers={showOthers}
+              onShowOthersChange={setShowOthers}
+            />
           )}
         </div>
       ) : null}
