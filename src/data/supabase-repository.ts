@@ -3,6 +3,7 @@ import type {
   AdssRepository,
   UpsertAssessmentInput,
   UpsertCourseInput,
+  UpsertCourseReviewInput,
   UpsertDeadlineInput,
 } from './repositories'
 import type {
@@ -10,6 +11,7 @@ import type {
   AssessmentDeadlineLink,
   AssessmentDeadlineRole,
   Course,
+  CourseReview,
   Deadline,
   DeadlineAudience,
   GroupMember,
@@ -21,7 +23,13 @@ import type {
   UserCourseGoal,
 } from '@/domain/types'
 import { getSupabase } from '@/lib/supabase'
-import { availableMinutesSchema, scoreSchema, weightBpsSchema } from '@/domain/validation'
+import {
+  availableMinutesSchema,
+  difficultySchema,
+  effortMinutesSchema,
+  scoreSchema,
+  weightBpsSchema,
+} from '@/domain/validation'
 import { validateMinutes } from './repository-validation'
 
 interface ProfileRow {
@@ -131,6 +139,17 @@ interface CapacityRow {
   user_id: string
   date: string
   available_minutes: number
+}
+
+interface CourseReviewRow {
+  id: string
+  author_id: string
+  course_id: string
+  assessment_id: string | null
+  effort_minutes: number | null
+  difficulty: number | null
+  comment: string | null
+  created_at: string
 }
 
 function checked<T>(result: { data: unknown; error: { message: string; code?: string } | null }): T {
@@ -275,6 +294,44 @@ function toGoal(row: GoalRow): UserCourseGoal {
 
 function toCapacity(row: CapacityRow): StudyCapacity {
   return { userId: row.user_id, date: row.date, availableMinutes: row.available_minutes }
+}
+
+function toCourseReview(row: CourseReviewRow): CourseReview {
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    courseId: row.course_id,
+    assessmentId: row.assessment_id,
+    effortMinutes: row.effort_minutes,
+    difficulty: row.difficulty,
+    comment: row.comment,
+    createdAt: row.created_at,
+  }
+}
+
+function reviewFields(input: UpsertCourseReviewInput) {
+  const effortMinutes = input.effortMinutes === undefined
+    ? undefined
+    : input.effortMinutes === null
+      ? null
+      : effortMinutesSchema.parse(input.effortMinutes)
+  const difficulty = input.difficulty === undefined
+    ? undefined
+    : input.difficulty === null
+      ? null
+      : difficultySchema.parse(input.difficulty)
+  const comment = input.comment === undefined
+    ? undefined
+    : input.comment === null || !input.comment.trim()
+      ? null
+      : input.comment.trim().slice(0, 2000)
+  return {
+    course_id: input.courseId,
+    assessment_id: input.assessmentId === undefined ? null : input.assessmentId,
+    effort_minutes: effortMinutes,
+    difficulty,
+    comment,
+  }
 }
 
 function courseFields(input: Partial<UpsertCourseInput>) {
@@ -607,6 +664,64 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       availableMinutesSchema.parse(availableMinutes)
       return toCapacity(checked<CapacityRow>(await db.from('study_capacity')
         .upsert({ user_id: userId, date, available_minutes: availableMinutes }).select().single()))
+    },
+    async listCourseReviews(courseId, userId) {
+      await requireUser(userId)
+      return checked<CourseReviewRow[]>(
+        await db.from('course_reviews').select().eq('course_id', courseId).order('created_at', { ascending: false }),
+      ).map(toCourseReview)
+    },
+    async upsertCourseReview(authorId, input) {
+      await requireUser(authorId)
+      const fields = reviewFields(input)
+      if (
+        (fields.effort_minutes === undefined || fields.effort_minutes === null)
+        && (fields.difficulty === undefined || fields.difficulty === null)
+        && (fields.comment === undefined || fields.comment === null)
+      ) {
+        throw new Error('Укажите трудозатраты, сложность или комментарий')
+      }
+      const payload = {
+        assessment_id: fields.assessment_id,
+        effort_minutes: fields.effort_minutes ?? null,
+        difficulty: fields.difficulty ?? null,
+        comment: fields.comment ?? null,
+      }
+      if (input.id) {
+        return toCourseReview(checked<CourseReviewRow>(await db.from('course_reviews')
+          .update(payload)
+          .eq('id', input.id)
+          .eq('author_id', authorId)
+          .select()
+          .single()))
+      }
+      let existingQuery = db.from('course_reviews').select()
+        .eq('author_id', authorId)
+        .eq('course_id', fields.course_id)
+      existingQuery = fields.assessment_id === null
+        ? existingQuery.is('assessment_id', null)
+        : existingQuery.eq('assessment_id', fields.assessment_id)
+      const existing = checked<CourseReviewRow | null>(await existingQuery.maybeSingle())
+      if (existing) {
+        return toCourseReview(checked<CourseReviewRow>(await db.from('course_reviews')
+          .update(payload)
+          .eq('id', existing.id)
+          .eq('author_id', authorId)
+          .select()
+          .single()))
+      }
+      return toCourseReview(checked<CourseReviewRow>(await db.from('course_reviews')
+        .insert({
+          author_id: authorId,
+          course_id: fields.course_id,
+          ...payload,
+        })
+        .select()
+        .single()))
+    },
+    async deleteCourseReview(authorId, reviewId) {
+      await requireUser(authorId)
+      checked(await db.from('course_reviews').delete().eq('id', reviewId).eq('author_id', authorId))
     },
   }
 }
