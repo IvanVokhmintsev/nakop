@@ -13,15 +13,16 @@ export interface CourseSchedule {
 export async function loadCourseSchedule(
   repo: AdssRepository,
   courseId: string,
+  userId: string,
 ): Promise<CourseSchedule> {
   const [assessments, deadlines] = await Promise.all([
     repo.listAssessments(courseId),
-    repo.listDeadlines(courseId),
+    repo.listDeadlines(courseId, userId),
   ])
   const links =
     assessments.length === 0
       ? []
-      : await repo.listAssessmentDeadlineLinks(assessments.map((item) => item.id))
+      : await repo.listAssessmentDeadlineLinks(assessments.map((item) => item.id), userId)
   const deadlinesById = indexDeadlines(deadlines)
   const dueDateByAssessmentId = new Map(
     assessments.map((assessment) => [

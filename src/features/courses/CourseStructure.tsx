@@ -112,7 +112,7 @@ function CourseStructureView({
   async function reload() {
     setError('')
     try {
-      setSchedule(await loadCourseSchedule(repository, course.id))
+      setSchedule(await loadCourseSchedule(repository, course.id, userId))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить работы и дедлайны')
     }

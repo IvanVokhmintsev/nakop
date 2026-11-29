@@ -109,10 +109,14 @@ export interface Assessment {
   updatedAt: string
 }
 
+export type DeadlineAudience = 'group' | 'user' | 'cohort'
+
 /** Calendar deadline for a course offering (Europe/Moscow calendar day). */
 export interface Deadline {
   id: string
   courseId: string
+  audience: DeadlineAudience
+  audienceUserId: string | null
   title: string
   /** Inclusive calendar day; unknown deadlines are simply not stored. */
   dueDate: string

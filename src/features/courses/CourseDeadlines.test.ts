@@ -57,19 +57,27 @@ it('creates a shared deadline, updates planning dates through its links, and del
   fireEvent.click(region.getByRole('button', { name: 'Удалить дедлайн' }))
   fireEvent.click(region.getByRole('button', { name: 'Подтвердить удаление' }))
   await region.findByText('Дедлайн удалён')
-  expect((await repository.listDeadlines(course!.id)).map(item => item.title)).not.toContain('Сдача двух работ')
+  expect((await repository.listDeadlines(course!.id, DEMO_USER_ID)).map(item => item.title)).not.toContain('Сдача двух работ')
   expect(await dates()).not.toContain('2026-12-04')
 })
 
-it('shows course deadlines to a member without offering editing actions', async () => {
+it('lets a student create a personal deadline without modifying shared deadlines', async () => {
   const repository = createDemoRepository()
   const [group] = await repository.listMyGroups(DEMO_USER_ID)
   const [course] = await repository.listCourses(group!.id)
   await repository.createDeadline(DEMO_USER_ID, {
     courseId: course!.id, title: 'Объявление о сдаче', dueDate: '2026-12-05',
   })
+  await repository.joinGroup('student', group!.id)
   render(createElement(CourseStructure, { repository, userId: 'student', course: course!, canEdit: false }))
   const region = within(await screen.findByRole('region', { name: 'Дедлайны курса' }))
   expect(region.getByText('Объявление о сдаче')).toBeTruthy()
-  expect(region.queryAllByRole('button')).toHaveLength(0)
+  expect(region.queryByRole('button', { name: 'Изменить дедлайн «Объявление о сдаче»' })).toBeNull()
+  fireEvent.click(region.getByRole('button', { name: 'Добавить личный дедлайн' }))
+  fireEvent.change(region.getByLabelText('Название дедлайна'), { target: { value: 'Личный срок студента' } })
+  fireEvent.change(region.getByLabelText('Дата сдачи'), { target: { value: '2026-12-05' } })
+  fireEvent.click(region.getByRole('button', { name: 'Сохранить дедлайн' }))
+  await region.findByText('Личный срок студента')
+  expect(region.queryByRole('button', { name: 'Сохранить связь' })).toBeNull()
+  expect((await repository.listDeadlines(course!.id, DEMO_USER_ID)).map(row => row.title)).not.toContain('Личный срок студента')
 })

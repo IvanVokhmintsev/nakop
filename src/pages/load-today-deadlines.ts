@@ -23,8 +23,8 @@ export async function loadTodayDeadlines(
       const courses = await repo.listCourses(group.id)
       const assessmentsByCourse = await Promise.all(
         courses.map(async (course) => {
-          const { assessments, dueDateByAssessmentId } = await loadCourseSchedule(repo, course.id)
-          return assessments
+          const { assessments, deadlines, dueDateByAssessmentId } = await loadCourseSchedule(repo, course.id, userId)
+          const linked = assessments
             .filter((assessment) => assessment.parentId === null)
             .flatMap((assessment) => {
               const dueDate = dueDateByAssessmentId.get(assessment.id) ?? null
@@ -39,6 +39,16 @@ export async function loadTodayDeadlines(
                 groupName: group.name,
               }]
             })
+          const personal = deadlines.filter(deadline => deadline.audience === 'user').map(deadline => ({
+            assessmentId: deadline.id,
+            courseId: course.id,
+            courseTitle: course.title,
+            title: deadline.title,
+            dueDate: deadline.dueDate,
+            groupId: group.id,
+            groupName: group.name,
+          }))
+          return [...linked, ...personal]
         }),
       )
       return assessmentsByCourse.flat()
