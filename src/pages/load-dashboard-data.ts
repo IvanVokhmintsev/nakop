@@ -16,7 +16,7 @@ import type {
 } from '@/domain/types'
 import { selectUpcomingDeadlines as selectTaskDeadlines, type UpcomingDeadline } from './upcoming-deadlines'
 
-export type SetupStepId = 'courses' | 'assessments' | 'grades_or_goals' | 'capacity'
+export type SetupStepId = 'courses' | 'assessments' | 'grades_or_goals'
 
 export interface SetupStep {
   id: SetupStepId
@@ -193,7 +193,6 @@ export async function loadDashboardData(
     capacity.map(({ date, availableMinutes }) => [date, availableMinutes]),
   )
   const todayCapacityMinutes = capacityByDate[today] ?? null
-  const hasAnyCapacity = capacity.length > 0
 
   const risks: CourseRisk[] = courses.map((course, index) => ({
     course,
@@ -223,12 +222,6 @@ export async function loadDashboardData(
           ? `/g/${groupId}/courses/${courses[0].id}`
           : `/g/${groupId}/courses`,
     },
-    {
-      id: 'capacity',
-      title: 'Укажите доступное время на сегодня',
-      done: todayCapacityMinutes !== null,
-      href: `/g/${groupId}/planner`,
-    },
   ]
 
   const incompleteDataWarnings: string[] = []
@@ -239,12 +232,7 @@ export async function loadDashboardData(
   }
   if (bundles.some((bundle) => bundle.assessments.some((item) => item.dueDate === null))) {
     incompleteDataWarnings.push(
-      'У части элементов контроля нет связанного дедлайна — они не попадут в недельный план.',
-    )
-  }
-  if (!hasAnyCapacity) {
-    incompleteDataWarnings.push(
-      'Доступное время ещё не задано: неизвестная доступность не считается нулём.',
+      'У части элементов контроля нет связанного дедлайна — они не попадут в список сроков.',
     )
   }
 
@@ -299,16 +287,23 @@ export function dashboardNextStep(data: DashboardData) {
     if (!course) return { label: 'Добавить первый курс', href: `${base}/courses?add=course` }
     return { label: `Добавить работу в «${course.title}»`, href: `${base}/courses/${course.id}?view=structure&add=work` }
   }
-  if (data.todayCapacityMinutes === null) return { label: 'Указать время на сегодня', href: null }
 
   const recommended = data.plan?.todayRecommendation?.task
-  const missingEffort = data.plan?.needsClarification.find(({ task }) => task.remainingMinutes === null && task.dueDate !== null)?.task
-  const task = recommended ?? missingEffort
-  if (task) {
-    const label = recommended ? `Открыть работу «${task.title}»` : `Указать трудозатраты на «${task.title}»`
-    return { label, href: `${base}/courses/${task.courseId}?work=${encodeURIComponent(task.id)}` }
+  if (recommended) {
+    return {
+      label: `Открыть работу «${recommended.title}»`,
+      href: `${base}/courses/${recommended.courseId}?work=${encodeURIComponent(recommended.id)}`,
+    }
   }
-  return { label: 'Открыть недельный план', href: `${base}/planner` }
+
+  const nearest = data.deadlines.nearest
+  if (nearest) {
+    return {
+      label: `Открыть «${nearest.title}»`,
+      href: `${base}/courses/${nearest.courseId}`,
+    }
+  }
+  return { label: 'Открыть курсы', href: `${base}/courses` }
 }
 
 export function passStatusLabel(status: PassStatus): string {

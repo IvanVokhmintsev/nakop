@@ -26,10 +26,12 @@
 - Довести Grade Engine + Vitest P0 (SPEC §11)
 - Личные оценки, цели, сценарии
 
-## Фаза 4 — Planner (роль D)
+## Фаза 4 — Planner (роль D) — SHOULD после решения L
 
-- Довести Priority Engine + feasibility/EDF + Vitest P0
-- Capacity UI, конфликты
+Поминутный capacity и EDF не блокируют MVP. Код Priority Engine, экран «План» и Vitest P0 остаются.
+
+- Дашборд MUST: ближайший дедлайн, риски курсов, оценки
+- Capacity UI и конфликты минут — только когда студент сам заполнил минуты
 
 ## Фаза 5 — Dashboard (роль E)
 
@@ -42,4 +44,4 @@
 - `typecheck` / `test` / `build`
 - Demo script из SPEC §14
 
-SHOULD (reviews, CSV import) — только после MUST end-to-end.
+SHOULD (reviews, CSV import, поминутный план) — не блокирует MUST: группа, курсы, оценки, дедлайны, риск.

@@ -242,6 +242,9 @@ function GroupPlanner({ repo, userId, groupId, today }: Required<PlannerProps>) 
   return (
     <section className="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Учебный план</h1>
+      <p className="mt-2 text-sm text-slate-600">
+        Необязательный расчёт по минутам. Ближайшие сроки видны на экране группы и в календаре «Сегодня».
+      </p>
       {error ? (
         <div className="mt-4 space-y-2">
           <p role="alert" className="text-red-700">Не удалось загрузить данные планировщика.</p>

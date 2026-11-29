@@ -17,8 +17,11 @@ describe('loadDashboardData', () => {
       admissionYear: 2023,
     })
     expect(data.courses.length).toBeGreaterThan(0)
-    expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(false)
+    expect(data.setupSteps.map((step) => step.title).join(' ')).not.toMatch(/время/i)
+    expect(data.incompleteDataWarnings.join(' ')).not.toMatch(/время/i)
     expect(data.todayCapacityMinutes).toBeNull()
+    expect(dashboardNextStep(data).label).toBe('Открыть «Контрольная»')
+    expect(dashboardNextStep(data).href).toBe(`/g/${groupId}/courses/${data.deadlines.nearest?.courseId}`)
     expect(data.plan).not.toBeNull()
     expect(data.plan?.incompleteCapacity).toBe(true)
     expect(data.plan?.todayRecommendation).toBeNull()
@@ -76,7 +79,7 @@ describe('loadDashboardData', () => {
 
     const data = await loadDashboardData(repo, DEMO_USER_ID, groupId, '2026-11-28')
     expect(data.todayCapacityMinutes).toBe(120)
-    expect(data.setupSteps.find((step) => step.id === 'capacity')?.done).toBe(true)
+    expect(data.setupSteps.map((step) => step.title).join(' ')).not.toMatch(/время/i)
     expect(dashboardNextStep(data).href).toBe(`/g/${groupId}/courses/${course!.id}?work=${quiz!.id}`)
     expect(data.plan?.todayRecommendation?.task.title).toBe('Контрольная')
   })

@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { createRepository } from '@/data/create-repository'
 import type { RankedTask } from '@/domain/types'
 import type { AuthIdentity } from '@/features/auth'
 import { writeActiveGroupId } from '@/lib/active-group'
 import { moscowDateString } from '@/domain/scheduling'
-import { Button, primaryActionClass } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { primaryActionClass } from '@/components/ui/button'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/StatusBlock'
 import {
   dashboardNextStep,
@@ -24,18 +23,11 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
   const today = useMemo(() => moscowDateString(), [])
   const [data, setData] = useState<DashboardData | null>(null)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [capacityDraft, setCapacityDraft] = useState('')
-  const [capacityMessage, setCapacityMessage] = useState('')
 
   async function reload() {
     setError('')
     try {
-      const next = await loadDashboardData(repository, identity.userId, groupId, today)
-      setData(next)
-      setCapacityDraft(
-        next.todayCapacityMinutes === null ? '' : String(next.todayCapacityMinutes),
-      )
+      setData(await loadDashboardData(repository, identity.userId, groupId, today))
     } catch (err) {
       setData(null)
       setError(err instanceof Error ? err.message : 'Не удалось загрузить дашборд')
@@ -46,26 +38,6 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
     if (groupId) writeActiveGroupId(groupId)
     void reload()
   }, [identity.userId, groupId, today, repository])
-
-  async function saveTodayCapacity(event: FormEvent) {
-    event.preventDefault()
-    const minutes = Number(capacityDraft)
-    if (!capacityDraft.trim() || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
-      setCapacityMessage('Введите целое число минут от 0 до 1440')
-      return
-    }
-    setBusy(true)
-    setCapacityMessage('')
-    try {
-      await repository.upsertCapacity(identity.userId, today, minutes)
-      setCapacityMessage('Доступность на сегодня сохранена')
-      await reload()
-    } catch (err) {
-      setCapacityMessage(err instanceof Error ? err.message : 'Не удалось сохранить время')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   if (!groupId) {
     return (
@@ -85,6 +57,9 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
   const todayItems =
     data?.plan?.schedule.find((day) => day.date === today)?.items.filter((item) => item.minutes > 0) ??
     []
+  const clarifications = data?.plan?.needsClarification.filter((item) =>
+    item.task.dueDate === null || item.task.remainingMinutes !== null,
+  ) ?? []
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
@@ -103,18 +78,13 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             <p className="text-sm text-slate-600">
               Названия дисциплин — с сайта программы. Веса и сроки синтетические.
             </p>
-            <div className="flex flex-col gap-2 pt-3 sm:flex-row sm:flex-wrap">
-              <Link className={primaryActionClass} to={`/g/${groupId}/planner`}>
+            <div className="flex flex-col gap-2 pt-3 sm:flex-row sm:flex-wrap sm:items-center">
+              {nextStep?.href ? (
+                <Link to={nextStep.href} className={primaryActionClass}>{nextStep.label}</Link>
+              ) : null}
+              <Link className="text-sm font-medium text-slate-700 underline-offset-2 hover:underline" to={`/g/${groupId}/planner`}>
                 Открыть мой план
               </Link>
-              {nextStep ? (
-                nextStep.href ? (
-                  <Link to={nextStep.href} className={primaryActionClass}>{nextStep.label}</Link>
-                ) : (
-                  <button type="button" className={primaryActionClass}
-                    onClick={() => document.getElementById('today-minutes')?.focus()}>{nextStep.label}</button>
-                )
-              ) : null}
             </div>
           </header>
 
@@ -122,17 +92,6 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             <p className="text-sm text-slate-700">
               Календарь дедлайнов объединяет все ваши группы на экране «Сегодня».
             </p>
-            {data.deadlines.nearest ? (
-              <p className="mt-1 text-sm text-slate-600">
-                Ближайший в этой группе:{' '}
-                <Link
-                  className="font-medium underline-offset-2 hover:underline"
-                  to={`/g/${groupId}/courses/${data.deadlines.nearest.courseId}`}
-                >
-                  {data.deadlines.nearest.title}
-                </Link>
-              </p>
-            ) : null}
             <Link className="mt-2 inline-block text-sm font-medium underline-offset-2 hover:underline" to="/today">
               Открыть общий календарь
             </Link>
@@ -146,33 +105,46 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               Что делать сегодня
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Рекомендация на сегодня учитывает срок, цель и доступное время. Без выдуманных метрик.
+              Ближайший срок в этой группе. Минуты на день для расчёта плана не нужны.
             </p>
-
-            <form
-              className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end"
-              onSubmit={(event) => void saveTodayCapacity(event)}
-            >
-              <label className="min-w-0 flex-1 text-sm font-medium text-slate-800">
-                Доступно сегодня, мин
-                <Input
-                  className="mt-1"
-                  id="today-minutes"
-                  inputMode="numeric"
-                  value={capacityDraft}
-                  onChange={(event) => setCapacityDraft(event.target.value)}
-                  placeholder="например, 180"
-                  disabled={busy}
-                />
-              </label>
-              <Button type="submit" disabled={busy} className="sm:mb-0.5">
-                Сохранить
-              </Button>
-            </form>
-            {capacityMessage ? (
-              <p role="status" className="mt-2 text-sm text-slate-700">
-                {capacityMessage}
-              </p>
+            {data.deadlines.nearest ? (
+              <article className="mt-4 border-l-4 border-indigo-700 bg-white px-4 py-4">
+                <p className="text-sm font-medium text-indigo-800">
+                  <time dateTime={data.deadlines.nearest.dueDate}>
+                    {formatDeadlineDate(data.deadlines.nearest.dueDate, today)}
+                  </time>
+                  {' · '}
+                  {deadlineOffsetLabel(today, data.deadlines.nearest.dueDate)}
+                </p>
+                <h3 className="mt-1 text-2xl font-semibold tracking-tight">{data.deadlines.nearest.title}</h3>
+                <Link
+                  className="mt-1 inline-block font-medium text-slate-800 underline-offset-2 hover:underline"
+                  to={`/g/${groupId}/courses/${data.deadlines.nearest.courseId}`}
+                >
+                  {data.deadlines.nearest.courseTitle}
+                </Link>
+              </article>
+            ) : (
+              <EmptyBlock className="mt-4" title="Ближайших дедлайнов нет">
+                Когда у работ появятся даты, первая из них будет здесь.
+              </EmptyBlock>
+            )}
+            {data.deadlines.following.length > 0 ? (
+              <ol className="mt-4 divide-y divide-slate-200 border-y border-slate-200">
+                {data.deadlines.following.slice(0, 6).map((item) => (
+                  <li key={`${item.assessmentId}-${item.dueDate}`}>
+                    <Link
+                      className="flex flex-col gap-0.5 py-2 sm:flex-row sm:items-baseline sm:justify-between"
+                      to={`/g/${groupId}/courses/${item.courseId}`}
+                    >
+                      <span className="font-medium">{item.title}</span>
+                      <span className="text-sm text-slate-600">
+                        {item.courseTitle} · {formatDeadlineDate(item.dueDate, today)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
             ) : null}
 
             {setupPending.length > 0 ? (
@@ -181,7 +153,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
                 title={
                   blockingSetupIncomplete
                     ? 'Сначала завершите настройку'
-                    : 'Можно уточнить данные для более точного плана'
+                    : 'Можно уточнить оценки и цель'
                 }
               >
                 <ol className="list-decimal space-y-1 pl-4">
@@ -229,29 +201,15 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               </article>
             ) : null}
 
-            {!blockingSetupIncomplete && !recommendation && data.plan ? (
-              <EmptyBlock className="mt-4" title="На сегодня нет готовой рекомендации">
-                {data.plan.conflicts.length > 0 ? (
-                  <p>Есть конфликты сроков — смотрите блок ниже и уточните доступность.</p>
-                ) : data.plan.needsClarification.length > 0 ? (
-                  <p>Не хватает дедлайнов, трудозатрат или доступности дней до срока.</p>
-                ) : (
-                  <p>Нет открытых заданий в горизонте плана, либо всё уже закрыто.</p>
-                )}
-                {nextStep?.href !== `/g/${groupId}/planner` && (
-                  <Link
-                    className="font-medium underline-offset-2 hover:underline"
-                    to={`/g/${groupId}/planner`}
-                  >
-                    Перейти к планировщику
-                  </Link>
-                )}
+            {!blockingSetupIncomplete && !recommendation && !data.deadlines.nearest && data.plan ? (
+              <EmptyBlock className="mt-4" title="На сегодня нет открытого срока">
+                <p>Нет работ с датой от сегодняшнего дня, либо всё уже закрыто.</p>
               </EmptyBlock>
             ) : null}
 
             {!blockingSetupIncomplete && !data.plan ? (
-              <EmptyBlock className="mt-4" title="План пока недоступен">
-                Добавьте курсы и элементы контроля, затем укажите доступное время.
+              <EmptyBlock className="mt-4" title="Сроков пока нет">
+                Добавьте курсы и элементы контроля с датами.
               </EmptyBlock>
             ) : null}
           </section>
@@ -312,12 +270,12 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
             {data.plan?.overdue.length ? (
               <ClarificationList title="Просроченные (не missed автоматически)" items={data.plan.overdue} />
             ) : null}
-            {data.plan?.needsClarification.length ? (
-              <ClarificationList title="Нужно уточнить данные" items={data.plan.needsClarification} />
+            {clarifications.length > 0 ? (
+              <ClarificationList title="Нужно уточнить данные" items={clarifications} />
             ) : null}
             {!data.plan?.conflicts.length &&
             !data.plan?.overdue.length &&
-            !data.plan?.needsClarification.length &&
+            clarifications.length === 0 &&
             data.incompleteDataWarnings.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">Явных конфликтов нет.</p>
             ) : null}
@@ -326,6 +284,28 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
       ) : null}
     </main>
   )
+}
+
+function formatDeadlineDate(dueDate: string, today: string): string {
+  const [year, month, day] = dueDate.split('-').map(Number)
+  return new Date(Date.UTC(year!, (month ?? 1) - 1, day ?? 1)).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: dueDate.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function deadlineOffsetLabel(today: string, dueDate: string): string {
+  const days = Math.round(
+    (Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  )
+  if (days <= 0) return 'сегодня'
+  if (days === 1) return 'завтра'
+  const mod10 = days % 10
+  const mod100 = days % 100
+  const word = mod10 === 1 && mod100 !== 11 ? 'день' : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'дня' : 'дней'
+  return `через ${days} ${word}`
 }
 
 function ClarificationList({ title, items }: { title: string; items: RankedTask[] }) {
