@@ -13,7 +13,7 @@
    - `src/domain/types.ts`
    - `src/data/repositories.ts` (интерфейс репозитория)
    - `supabase/migrations/*`
-3. Взять зону ответственности (см. CONTRIBUTING) и открыть PR от ветки `feat/<area>-…` или `cursor/<name>-0cf0`.
+3. Взять зону (см. CONTRIBUTING): ветка → сразу tracking PR → только потом код (`.cursor/rules/pr-first.mdc`). Не кодить на `main`.
 4. Любые отклонения от SPEC — в [`docs/DEVIATIONS.md`](./docs/DEVIATIONS.md).
 
 ### Роли спринта
