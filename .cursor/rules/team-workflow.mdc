@@ -8,7 +8,7 @@ alwaysApply: true
 # Team workflow
 
 - Read `AGENTS.md` and `CONTRIBUTING.md` before large changes.
-- Before starting a fix or feature: (1) check open/draft PRs and related branches for the same work — if it already exists, join that PR or stop; (2) create a dedicated branch and open a PR for your change (do not land work only on `main`).
+- **PR-first hard gate:** follow `.cursor/rules/pr-first.mdc` — check for an existing PR, create a branch, open the tracking PR, **then** implement. Never land work only on `main`; never postpone the PR until the end.
 - Stabilize domain types + repository interfaces before parallel feature work.
 - One concern per PR; document SPEC deviations in `docs/DEVIATIONS.md`.
 - Run `npm run typecheck`, `npm run test`, `npm run build` before requesting review.

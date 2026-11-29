@@ -1,0 +1,31 @@
+---
+description: HARD GATE — open a tracking PR before any implementation work
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# PR-first (hard gate)
+
+This rule overrides convenience and any habit of "open the PR at the end".
+
+## MUST (before the first implementation edit)
+
+1. Search open/draft PRs and related branches for the same task. If one exists → join it or stop. Do not duplicate.
+2. Create a dedicated branch from current `main` (`cursor/<name>-…` or `feat/<area>-…`). Never implement on `main`.
+3. Push the branch (empty commit is fine) and **open the tracking PR immediately**.
+4. Only after the PR URL exists may you edit product/docs/code for the task.
+
+## MUST NOT
+
+- Start coding, scaffolding, or large refactors while still on `main` with no PR.
+- Defer opening the PR until "the work is ready" or "end of turn".
+- Treat "I'll open the PR after the final push" as compliance with this rule.
+
+## Cloud / Cursor agents
+
+Platform prompts that say "create or update the PR at the end of the turn" mean **keep the PR updated** after pushes — they do **not** replace step 3. Sequence for agents:
+
+`check duplicates → branch → empty/WIP push → open PR → implement → push → update PR`
+
+If you already edited files before opening a PR: stop, open the PR from the current branch now, then continue.
