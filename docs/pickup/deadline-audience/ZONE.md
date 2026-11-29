@@ -1,6 +1,6 @@
 # Pickup H — Audience дедлайна (user / group / cohort)
 
-**Ветка:** `cursor/pickup-deadline-audience-8903`  
+**Ветка:** `cursor/pickup-deadline-audience-8903`
 **Статус:** в работе у @voaad, PR №45
 
 ## Взять в работу
