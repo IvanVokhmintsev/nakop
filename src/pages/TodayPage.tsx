@@ -86,7 +86,7 @@ export function TodayPage({ identity }: { identity: AuthIdentity }) {
             />
             {activeGroup ? (
               <p className="mt-6 text-sm text-slate-600">
-                План и курсы:{' '}
+                Открыть группу:{' '}
                 <Link
                   className="font-medium underline-offset-2 hover:underline"
                   to={`/g/${activeGroup.id}`}

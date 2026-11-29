@@ -53,10 +53,6 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
       .filter((step) => step.id === 'courses' || step.id === 'assessments')
       .some((step) => !step.done) ?? false
   const setupPending = data?.setupSteps.filter((step) => !step.done) ?? []
-  const recommendation = data?.plan?.todayRecommendation ?? null
-  const todayItems =
-    data?.plan?.schedule.find((day) => day.date === today)?.items.filter((item) => item.minutes > 0) ??
-    []
   const clarifications = data?.plan?.needsClarification.filter((item) =>
     item.task.dueDate === null || item.task.remainingMinutes !== null,
   ) ?? []
@@ -72,8 +68,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
           <header className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{data.group.name}</h1>
             <p className="text-sm text-slate-600 sm:text-base">
-              {data.group.specialtyName} · поступление {data.group.admissionYear} · план только для
-              этой группы
+              {data.group.specialtyName} · поступление {data.group.admissionYear}
             </p>
             <p className="text-sm text-slate-600">
               Названия дисциплин — с сайта программы. Веса и сроки синтетические.
@@ -82,9 +77,6 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               {nextStep?.href ? (
                 <Link to={nextStep.href} className={primaryActionClass}>{nextStep.label}</Link>
               ) : null}
-              <Link className="text-sm font-medium text-slate-700 underline-offset-2 hover:underline" to={`/g/${groupId}/planner`}>
-                Открыть мой план
-              </Link>
             </div>
           </header>
 
@@ -105,7 +97,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               Что делать сегодня
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Ближайший срок в этой группе. Минуты на день для расчёта плана не нужны.
+              Ближайший срок в этой группе.
             </p>
             {data.deadlines.nearest ? (
               <article className="mt-4 border-l-4 border-indigo-700 bg-white px-4 py-4">
@@ -175,33 +167,7 @@ function DashboardView({ identity, groupId }: { identity: AuthIdentity; groupId:
               </EmptyBlock>
             ) : null}
 
-            {!blockingSetupIncomplete && recommendation ? (
-              <article className="mt-4 space-y-2 border-l-2 border-slate-900 pl-4">
-                <p className="text-lg font-semibold">{recommendation.task.title}</p>
-                <p className="text-sm text-slate-600">{recommendation.task.courseTitle}</p>
-                <ul className="space-y-1 text-sm text-slate-700">
-                  {recommendation.reasons.slice(0, 3).map((reason) => (
-                    <li key={reason}>· {reason}</li>
-                  ))}
-                </ul>
-                {todayItems.length > 0 ? (
-                  <p className="text-sm text-slate-700">
-                    В плане на сегодня:{' '}
-                    {todayItems
-                      .map((item) => `${item.title} (${item.minutes} мин)`)
-                      .join(', ')}
-                  </p>
-                ) : null}
-                <Link
-                  className="inline-block text-sm font-medium underline-offset-2 hover:underline"
-                  to={`/g/${groupId}/planner`}
-                >
-                  Открыть недельный план
-                </Link>
-              </article>
-            ) : null}
-
-            {!blockingSetupIncomplete && !recommendation && !data.deadlines.nearest && data.plan ? (
+            {!blockingSetupIncomplete && !data.deadlines.nearest && data.plan ? (
               <EmptyBlock className="mt-4" title="На сегодня нет открытого срока">
                 <p>Нет работ с датой от сегодняшнего дня, либо всё уже закрыто.</p>
               </EmptyBlock>

@@ -41,9 +41,6 @@ export function AppChrome({
               <Link to={`${base}/nakop`} className={linkClass({ isActive: false })}>
                 Накоп
               </Link>
-              <Link to={`${base}/planner`} className={linkClass({ isActive: false })}>
-                План
-              </Link>
             </>
           ) : null}
           <Link to="/groups" className={linkClass({ isActive: active === 'groups' })}>

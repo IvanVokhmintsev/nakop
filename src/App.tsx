@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppProviders } from '@/app/providers'
 import { GroupLayout } from '@/app/GroupLayout'
 import { AuthGate } from '@/features/auth'
@@ -8,7 +8,6 @@ import { DashboardPage } from '@/pages/DashboardPage'
 import { HomeRedirect } from '@/pages/HomeRedirect'
 import { NakopCoursePage } from '@/pages/NakopCoursePage'
 import { NakopPage } from '@/pages/NakopPage'
-import { PlannerPage } from '@/pages/PlannerPage'
 import { TodayPage } from '@/pages/TodayPage'
 
 export default function App() {
@@ -29,7 +28,7 @@ export default function App() {
                   <Route path="courses/:courseId" element={<CourseDetailPage identity={identity} />} />
                   <Route path="nakop" element={<NakopPage identity={identity} />} />
                   <Route path="nakop/:courseId" element={<NakopCoursePage identity={identity} />} />
-                  <Route path="planner" element={<PlannerPage identity={identity} />} />
+                  <Route path="planner" element={<Navigate to=".." relative="path" replace />} />
                 </Route>
                 <Route path="*" element={<HomeRedirect identity={identity} />} />
               </Routes>
