@@ -13,6 +13,7 @@ import type {
   GroupMember,
   GroupRole,
   Profile,
+  ProgramCohort,
   Specialty,
   StudyCapacity,
   StudyGroup,
@@ -20,13 +21,20 @@ import type {
   UserCourseGoal,
 } from '@/domain/types'
 
-export interface CreateGroupInput {
-  name: string
+export interface CohortSelection {
   /** Existing specialty id, or omit when creating by name. */
   specialtyId?: string | null
   /** Used when specialtyId is empty; upserts specialty by name. */
   specialtyName?: string | null
   admissionYear: number
+}
+
+export interface EnrolledCohort extends ProgramCohort {
+  specialtyName: string
+}
+
+export interface CreateGroupInput extends CohortSelection {
+  name: string
 }
 
 export interface CreateGroupResult {
@@ -84,9 +92,12 @@ export interface AdssRepository {
   upsertProfile(profile: Pick<Profile, 'id' | 'displayName'>): Promise<Profile>
 
   listSpecialties(): Promise<Specialty[]>
+  listMyCohorts(userId: string): Promise<EnrolledCohort[]>
+  joinCohort(userId: string, input: CohortSelection): Promise<string>
+  leaveCohort(userId: string, cohortId: string): Promise<void>
 
   listMyGroups(userId: string): Promise<StudyGroup[]>
-  /** Groups the user can join (signed-in catalog; excludes memberships). */
+  /** Groups in enrolled cohorts that the user has not joined. */
   listJoinableGroups(userId: string): Promise<StudyGroup[]>
   createGroup(userId: string, input: CreateGroupInput): Promise<CreateGroupResult>
   joinGroup(userId: string, groupId: string): Promise<JoinGroupResult>

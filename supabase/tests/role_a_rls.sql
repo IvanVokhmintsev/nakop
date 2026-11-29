@@ -7,6 +7,7 @@ insert into auth.users (id) values
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
+select public.join_cohort(2024, null, 'Менеджмент');
 do $$
 begin
   perform set_config(
@@ -55,6 +56,7 @@ end;
 $$;
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+select public.join_cohort(2024, null, 'Менеджмент');
 
 do $$
 declare
@@ -107,6 +109,8 @@ begin
 end;
 $$;
 
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+select public.join_cohort(2023, null, 'Менеджмент');
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
 
 do $$
@@ -120,6 +124,7 @@ begin
      not exists (select 1 from public.user_assessment_state where actual_score = 0) then
     raise exception 'Owner privacy or explicit zero failed';
   end if;
+  perform public.join_cohort(2023, null, 'Менеджмент');
   updated := public.update_group(test_group_id, 'Тест RLS обновлён', 2023, null, 'Менеджмент');
   if updated->'group'->>'name' is distinct from 'Тест RLS обновлён' or
      (updated->'group'->>'admission_year')::integer is distinct from 2023 then
@@ -136,8 +141,12 @@ declare
   course_id uuid := current_setting('adss.test_course')::uuid;
   test_group_id uuid := (created->'group'->>'id')::uuid;
 begin
+  if exists (select 1 from public.study_groups where id = test_group_id) then
+    raise exception 'Catalog is open before enrollment';
+  end if;
+  perform public.join_cohort(2023, null, 'Менеджмент');
   if not exists (select 1 from public.study_groups where id = test_group_id) then
-    raise exception 'Catalog is closed for signed-in users';
+    raise exception 'Catalog is closed for cohort members';
   end if;
   if not exists (select 1 from public.specialties) or not exists (select 1 from public.program_cohorts) then
     raise exception 'Signed-in user cannot read specialty catalog';

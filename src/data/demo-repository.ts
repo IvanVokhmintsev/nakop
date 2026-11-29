@@ -29,7 +29,7 @@ import {
   BI4_SPECIALTY_NAME,
   BI4_TERM,
 } from './bi4-demo-seed'
-import type { AdssRepository, CreateGroupInput } from './repositories'
+import type { AdssRepository, CohortSelection } from './repositories'
 import { validateMinutes } from './repository-validation'
 
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001'
@@ -39,6 +39,7 @@ interface DemoData {
   profiles: Record<string, Profile>
   specialties: Specialty[]
   cohorts: ProgramCohort[]
+  cohortMembers: { cohortId: string; userId: string }[]
   groups: StudyGroup[]
   members: GroupMember[]
   courses: Course[]
@@ -59,6 +60,7 @@ function initialData(): DemoData {
     },
     specialties: [{ id: BI4_SPECIALTY_ID, name: BI4_SPECIALTY_NAME, code: BI4_SPECIALTY_CODE }],
     cohorts: [{ id: BI4_COHORT_ID, specialtyId: BI4_SPECIALTY_ID, admissionYear: BI4_ADMISSION_YEAR }],
+    cohortMembers: [{ cohortId: BI4_COHORT_ID, userId: DEMO_USER_ID }],
     groups: [{
       id: BI4_GROUP_ID,
       name: BI4_GROUP_NAME,
@@ -237,7 +239,15 @@ function requireEditor(data: DemoData, groupIdValue: string, userId: string) {
   return membership
 }
 
-function resolveCohort(data: DemoData, input: CreateGroupInput): { specialty: Specialty; cohort: ProgramCohort } {
+function enrolledIn(data: DemoData, userId: string, cohortId: string): boolean {
+  return data.cohortMembers.some(member => member.userId === userId && member.cohortId === cohortId)
+}
+
+function requireEnrollment(data: DemoData, userId: string, cohortId: string): void {
+  if (!enrolledIn(data, userId, cohortId)) throw new Error('Сначала вступите в поток этой группы')
+}
+
+function resolveCohort(data: DemoData, input: CohortSelection): { specialty: Specialty; cohort: ProgramCohort } {
   const admissionYear = requireAdmissionYear(input.admissionYear)
   let specialty: Specialty | undefined
   if (input.specialtyId) {
@@ -281,6 +291,10 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     const stored = storage.getItem(storageKey)
     if (stored === null) return structuredClone(seed)
     const data = JSON.parse(stored) as DemoData
+    data.cohortMembers ??= data.members.flatMap(member => {
+      const group = data.groups.find(item => item.id === member.groupId)
+      return group ? [{ cohortId: group.cohortId, userId: member.userId }] : []
+    })
     for (const deadline of data.deadlines) {
       deadline.audience ??= 'group'
       deadline.audienceUserId ??= null
@@ -311,6 +325,32 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
     async listSpecialties() {
       return [...read().specialties].sort((a, b) => a.name.localeCompare(b.name, 'ru') || a.id.localeCompare(b.id))
     },
+    async listMyCohorts(userId) {
+      requireUserId(userId)
+      const data = read()
+      return data.cohorts.filter(cohort => enrolledIn(data, userId, cohort.id)).map(cohort => ({
+        ...cohort,
+        specialtyName: requireRecord(data.specialties.find(item => item.id === cohort.specialtyId)).name,
+      }))
+    },
+    async joinCohort(userId, input) {
+      requireUserId(userId)
+      return change(data => {
+        ensureProfile(data, userId)
+        const { cohort } = resolveCohort(data, input)
+        if (!enrolledIn(data, userId, cohort.id)) data.cohortMembers.push({ userId, cohortId: cohort.id })
+        return cohort.id
+      })
+    },
+    async leaveCohort(userId, cohortId) {
+      requireUserId(userId)
+      change(data => {
+        if (data.groups.some(group => group.cohortId === cohortId && memberOf(data, group.id, userId))) {
+          throw new Error('Сначала выйдите из групп этого потока')
+        }
+        data.cohortMembers = data.cohortMembers.filter(member => member.userId !== userId || member.cohortId !== cohortId)
+      })
+    },
     async listMyGroups(userId) {
       requireUserId(userId)
       const data = read()
@@ -322,7 +362,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       requireUserId(userId)
       const data = read()
       const ids = new Set(data.members.filter((member) => member.userId === userId).map((member) => member.groupId))
-      return data.groups.filter((group) => !ids.has(group.id))
+      return data.groups.filter(group => !ids.has(group.id) && enrolledIn(data, userId, group.cohortId))
         .sort((a, b) => a.name.localeCompare(b.name, 'ru') || a.id.localeCompare(b.id))
     },
     async createGroup(userId, input) {
@@ -331,6 +371,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       return change((data) => {
         ensureProfile(data, userId)
         const { specialty, cohort } = resolveCohort(data, input)
+        requireEnrollment(data, userId, cohort.id)
         const group = toGroup({
           id: crypto.randomUUID(),
           name,
@@ -348,6 +389,7 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
       return change((data) => {
         ensureProfile(data, userId)
         const group = requireRecord(data.groups.find((item) => item.id === joinGroupId))
+        requireEnrollment(data, userId, group.cohortId)
         const existing = memberOf(data, group.id, userId)
         if (!existing) {
           data.members.push({
@@ -392,6 +434,9 @@ export function createDemoRepository(storage: Storage = localStorage): AdssRepos
         requireEditor(data, targetGroupId, userId)
         const current = requireRecord(data.groups.find((item) => item.id === targetGroupId))
         const { specialty, cohort } = resolveCohort(data, input)
+        if (data.members.some(member => member.groupId === targetGroupId && !enrolledIn(data, member.userId, cohort.id))) {
+          throw new Error('Все участники группы должны вступить в новый поток')
+        }
         const group = toGroup({
           id: current.id,
           name,

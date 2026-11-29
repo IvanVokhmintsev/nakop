@@ -31,11 +31,13 @@ describe('leaveGroup', () => {
   it('removes membership and returns the group to joinable catalog', async () => {
     const repo = createDemoRepository(createMemoryStorage())
     const [specialty] = await repo.listSpecialties()
+    await repo.joinCohort(DEMO_USER_ID, { specialtyId: specialty!.id, admissionYear: admissionYearOptions()[0]! })
     const { group } = await repo.createGroup(DEMO_USER_ID, {
       name: 'Временная',
       specialtyId: specialty!.id,
       admissionYear: admissionYearOptions()[0]!,
     })
+    await repo.joinCohort('student-1', group)
     await repo.joinGroup('student-1', group.id)
     expect((await repo.listMyGroups('student-1')).some((item) => item.id === group.id)).toBe(true)
 
@@ -49,11 +51,13 @@ describe('leaveGroup', () => {
   it('promotes another member when the sole owner leaves', async () => {
     const repo = createDemoRepository(createMemoryStorage())
     const [specialty] = await repo.listSpecialties()
+    await repo.joinCohort(DEMO_USER_ID, { specialtyId: specialty!.id, admissionYear: admissionYearOptions()[0]! })
     const { group } = await repo.createGroup(DEMO_USER_ID, {
       name: 'С передачей',
       specialtyId: specialty!.id,
       admissionYear: admissionYearOptions()[0]!,
     })
+    await repo.joinCohort('student-2', group)
     await repo.joinGroup('student-2', group.id)
 
     await repo.leaveGroup(DEMO_USER_ID, group.id)

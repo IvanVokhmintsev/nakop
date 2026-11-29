@@ -10,6 +10,7 @@ it('keeps personal deadlines out of the editor’s course and calendar', async (
   const [course] = await repo.listCourses(group!.id)
   const courseId = course!.id
   const student = 'member'
+  await repo.joinCohort(student, group!)
   await repo.joinGroup(student, group!.id)
   const personal = await repo.createDeadline(student, {
     courseId, title: 'Мой личный срок', dueDate: '2026-11-30', audience: 'user',
