@@ -155,7 +155,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
               const confirming = leavingGroupId === group.id
               return (
                 <li key={group.id} className="py-3">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center justify-between gap-4">
                     <div className="min-w-0">
                       <Link
                         className="font-medium text-slate-900 underline-offset-2 hover:underline"
@@ -169,7 +169,7 @@ export function GroupsHome({ identity }: { identity: AuthIdentity }) {
                     {!confirming ? (
                       <button
                         type="button"
-                        className="shrink-0 pt-0.5 text-sm text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline disabled:opacity-50"
+                        className="shrink-0 text-sm text-red-600 underline-offset-2 hover:text-red-700 hover:underline disabled:opacity-50"
                         disabled={busy}
                         onClick={() => setLeavingGroupId(group.id)}
                       >
