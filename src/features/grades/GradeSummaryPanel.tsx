@@ -1,17 +1,18 @@
 import type { GradeSummary, PassStatus, TargetStatus } from '@/domain/types'
 
 const passText: Record<PassStatus, string> = {
-  confirmed_failure: 'Условия прохождения не выполнены в текущей попытке',
+  confirmed_failure: 'Прохождение под угрозой',
   at_risk: 'Есть риск по сценарию',
-  pass_secured: 'Условия прохождения выполнены',
-  uncertain: 'Прохождение пока не определено',
+  pass_secured: 'Прохождение закрыто',
+  uncertain: 'Прохождение пока открыто',
   unknown: 'Недостаточно данных',
 }
+
 const targetText: Record<TargetStatus, string> = {
-  reached_by_known: 'Целевой взвешенный балл уже набран',
-  feasible: 'Целевой балл достижим',
-  impossible: 'Целевой балл недостижим',
-  unknown: 'Цель не задана',
+  reached_by_known: 'Цель уже набрана',
+  feasible: 'Цель достижима',
+  impossible: 'Цель недостижима',
+  unknown: '',
 }
 
 export function formatGrade(value: number | null) {
@@ -25,18 +26,22 @@ export function GradeSummaryPanel({
   summary: GradeSummary
   sticky?: boolean
 }) {
+  const statusLine = summary.valid
+    ? [targetText[summary.targetStatus], passText[summary.passStatus]].filter(Boolean).join(' · ')
+    : null
+
   return (
     <section
       aria-label="Накоп по курсу"
       className={
         sticky
-          ? 'sticky top-0 z-10 space-y-3 border-b border-slate-200 bg-slate-50/95 px-4 py-4 backdrop-blur-sm'
-          : 'space-y-3 rounded-lg bg-slate-50 p-4'
+          ? 'sticky top-0 z-10 space-y-2 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur-sm'
+          : 'space-y-2 rounded-lg bg-slate-50 p-4'
       }
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm text-slate-600">Накоп (вклад уже оценённых работ)</p>
+          <p className="text-sm text-slate-600">Накоп</p>
           <p className="mt-0.5 text-3xl font-semibold tracking-tight tabular-nums">
             {summary.valid ? formatGrade(summary.knownContribution) : '—'}
             <span className="ml-1 text-base font-normal text-slate-500">из 10</span>
@@ -51,36 +56,28 @@ export function GradeSummaryPanel({
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Прогноз по сценарию</dt>
+              <dt className="text-slate-500">Прогноз</dt>
               <dd className="font-medium tabular-nums">
                 {summary.scenarioComplete
                   ? formatGrade(summary.scenarioGrade)
-                  : 'нужны ожидаемые баллы'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Средний балл для цели</dt>
-              <dd className="font-medium tabular-nums">
-                {formatGrade(
-                  summary.requiredAverageForTarget === null
-                    ? null
-                    : Math.max(0, summary.requiredAverageForTarget),
-                )}
+                  : 'заполните баллы в формуле'}
               </dd>
             </div>
           </dl>
         ) : null}
       </div>
-      {summary.valid ? (
-        <p className="text-sm text-slate-700">
-          {targetText[summary.targetStatus]}. {passText[summary.passStatus]}.
-        </p>
+      {statusLine ? <p className="text-sm text-slate-700">{statusLine}</p> : null}
+      {summary.blockingIssues
+        .filter((message) => !message.includes('ещё не закрыт'))
+        .slice(0, 2)
+        .map((message, i) => (
+          <p key={i} className="text-sm text-red-800">
+            {message}
+          </p>
+        ))}
+      {!summary.valid && summary.warnings[0] ? (
+        <p className="text-sm text-slate-700">{summary.warnings[0]}</p>
       ) : null}
-      {[...summary.warnings, ...summary.blockingIssues].map((message, i) => (
-        <p key={i} className="text-sm text-slate-700">
-          {message}
-        </p>
-      ))}
     </section>
   )
 }
