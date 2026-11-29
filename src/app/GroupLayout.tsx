@@ -44,9 +44,6 @@ export function GroupLayout({ identity }: { identity: AuthIdentity }) {
             <NavLink to="/today" className={linkClass}>
               Сегодня
             </NavLink>
-            <NavLink to={base} className={linkClass} end>
-              Группа
-            </NavLink>
             <NavLink to={`${base}/courses`} className={linkClass}>
               Курсы
             </NavLink>
