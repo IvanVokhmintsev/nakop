@@ -1,7 +1,7 @@
 # Pickup J — Оценка сложности предмета (дизайн + тонкий MVP)
 
 **Ветка:** `cursor/pickup-course-difficulty-8903`  
-**Статус:** свободно, пока draft и без assignee
+**Статус:** в работе (Cloud Agent) — ADR + тонкий MVP UC-05
 
 ## Взять в работу
 
