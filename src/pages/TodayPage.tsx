@@ -7,6 +7,7 @@ import { moscowDateString } from '@/domain/scheduling'
 import { readActiveGroupId } from '@/lib/active-group'
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '@/components/StatusBlock'
 import { DeadlineCalendarBoard } from './DeadlineCalendarBoard'
+import { TodayAddDeadline } from './TodayAddDeadline'
 import { loadTodayDeadlines, type TodayDeadlinesData } from './load-today-deadlines'
 
 export function TodayPage({ identity }: { identity: AuthIdentity }) {
@@ -37,14 +38,25 @@ export function TodayPage({ identity }: { identity: AuthIdentity }) {
     <div className="min-h-screen">
       <AppChrome identity={identity} active="today" activeGroupId={activeGroup?.id ?? null} />
       <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-        <header className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Сегодня</h1>
-          <p className="text-sm text-slate-600">
-            Дедлайны ваших групп и потоков.
-            {data && data.groups.length > 0
-              ? ` Сейчас подключено групп: ${data.groups.length}.`
-              : ''}
-          </p>
+        <header className="space-y-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Сегодня</h1>
+            <p className="text-sm text-slate-600">
+              Дедлайны ваших групп и потоков.
+              {data && data.groups.length > 0
+                ? ` Сейчас подключено групп: ${data.groups.length}.`
+                : ''}
+            </p>
+          </div>
+          {data && data.courses.length > 0 ? (
+            <TodayAddDeadline
+              repository={repository}
+              userId={identity.userId}
+              courses={data.courses}
+              preferredGroupId={activeGroup?.id ?? null}
+              onCreated={() => reload()}
+            />
+          ) : null}
         </header>
 
         {error ? (
