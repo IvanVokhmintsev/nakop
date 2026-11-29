@@ -69,6 +69,7 @@ export function TodayPage({ identity }: { identity: AuthIdentity }) {
               today={data.today}
               nearest={data.deadlines.nearest}
               following={data.deadlines.following}
+              userId={identity.userId}
               subtitle="Дедлайны всех ваших групп в одной сетке. У каждой работы указана группа."
             />
             {activeGroup ? (

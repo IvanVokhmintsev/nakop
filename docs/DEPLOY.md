@@ -66,6 +66,16 @@ npx supabase db push
 - Push в `main`, если менялись `supabase/migrations/**` → Action `Supabase Migrate` → `supabase db push`.
 - Можно запустить вручную: Actions → Supabase Migrate → Run workflow.
 
+### Edge Function календаря дедлайнов
+
+После миграции `0009_calendar_feed.sql` задеплойте публичный ICS-feed (календари не шлют JWT):
+
+```bash
+npx supabase functions deploy deadline-calendar-ics --project-ref <PROJECT_REF>
+```
+
+В `supabase/config.toml` для функции задано `verify_jwt = false`; доступ только по секретному `?token=`.
+
 ### Правила имён и истории (обязательно)
 
 - Файлы только `NNNN_name.sql` (следующий свободный номер: `0007_…`). Версия в истории = префикс `NNNN`.
