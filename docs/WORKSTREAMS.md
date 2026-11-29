@@ -31,7 +31,11 @@ Auto-merge: владелец один раз `./scripts/enable-agent-automation.
 ## Промпт для Cursor Cloud Agent
 
 ```
-Возьми свободный workstream-PR своей зоны (draft без assignee).
+Сначала PR-first gate (.cursor/rules/pr-first.mdc):
+если есть свободный workstream-PR зоны — займи его (комментарий + assignee);
+если задача новая — ветка → push → сразу открыть tracking PR, и только потом править код.
+Не откладывай открытие PR на конец хода.
+
 Прочитай ZONE.md и AGENTS.md. Работай только в файлах зоны.
 Не трогай types.ts / repositories.ts / supabase migrations.
 Перед сдачей: npm run typecheck && npm run test && npm run build.
@@ -43,6 +47,6 @@ Auto-merge: владелец один раз `./scripts/enable-agent-automation.
 1. Не коммитьте в чужую ветку/зону.
 2. `types.ts` / `repositories.ts` / уже применённые migrations — только через отдельный contract-PR.
 3. Промпт для Cursor/ChatGPT: работать **только** в файлах своей зоны; сначала прочитать `ZONE.md` в папке.
-4. Перед стартом: `git fetch && git checkout <ветка> && git pull`.
+4. Перед стартом новой задачи: проверить open/draft PR → ветка → push → открыть PR → затем код. Для существующего workstream: `git fetch && git checkout <ветка> && git pull`.
 
 См. также `CONTRIBUTING.md`, `AGENTS.md`, `docs/IMPLEMENTATION_PLAN.md`.
