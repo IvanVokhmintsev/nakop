@@ -116,3 +116,8 @@ Agent Skills и Context7: см. [`CONTRIBUTING.md`](./CONTRIBUTING.md) (§ Agent
 ## Статус реализации
 
 См. workstream-PR `#2`–`#6` и `docs/DEVIATIONS.md`. Core flow: группа → курсы → оценки → план → dashboard.
+
+## Лицензия
+
+Проект распространяется под [GNU General Public License v3.0](./LICENSE) (`GPL-3.0-only`).
+Copyright (c) 2026 Ivan.
