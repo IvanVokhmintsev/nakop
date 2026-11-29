@@ -37,7 +37,7 @@ export function DeadlineCalendarBoard({
   subtitle?: string
 }) {
   const allDeadlines = nearest ? [nearest, ...following] : []
-  const [monthKey, setMonthKey] = useState(() => monthKeyFromDate(today))
+  const [monthKey, setMonthKey] = useState(() => monthKeyFromDate(nearest?.dueDate ?? today))
   const [selectedDate, setSelectedDate] = useState(() => nearest?.dueDate ?? today)
 
   const calendar = buildDeadlineCalendarMonth({
