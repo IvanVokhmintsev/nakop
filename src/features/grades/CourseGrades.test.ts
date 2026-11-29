@@ -51,6 +51,26 @@ describe('Личные оценки · интерактивная формула
     expect(options).toEqual(['планируемая оценка', 'сдано'])
   })
 
+  it('выравнивает слот «+» у первой строки и помечает блокирующий элемент замком', async () => {
+    await setup()
+    const formula = await screen.findByLabelText('Формула оценки')
+    const plusSlots = formula.querySelectorAll('[aria-hidden="true"]')
+    const operators = [...plusSlots].filter((node) => node.textContent === '+')
+    expect(operators).toHaveLength(3)
+    expect(operators[0]!.className).toMatch(/invisible/)
+    expect(operators[0]!.className).toMatch(/min-w-4/)
+    expect(operators[1]!.className).not.toMatch(/invisible/)
+
+    const examRow = formula.querySelector('#formula-term-00000000-0000-4000-8000-000000000102')
+    expect(examRow).toBeTruthy()
+    expect(within(examRow as HTMLElement).getByText('Блокирующий элемент, минимум 4')).toBeTruthy()
+    expect(within(examRow as HTMLElement).getByText(/мин\. 4/)).toBeTruthy()
+    expect(examRow!.querySelector('svg.lucide-lock')).toBeTruthy()
+
+    const quizRow = formula.querySelector('#formula-term-00000000-0000-4000-8000-000000000100')
+    expect(within(quizRow as HTMLElement).queryByText(/Блокирующий элемент/)).toBeNull()
+  })
+
   it('пересчитывает накоп сразу и автосохраняет сдачу и цель', async () => {
     const view = await setup()
     const panel = await screen.findByLabelText('Накоп по курсу')
