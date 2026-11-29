@@ -79,12 +79,25 @@ export interface UpsertAssessmentInput {
 export type DeadlinePatch = Partial<Omit<UpsertDeadlineInput, 'audience'>>
 
 export interface UpsertDeadlineInput {
-  audience?: Exclude<DeadlineAudience, 'cohort'>
+  audience?: DeadlineAudience
   courseId: string
   title: string
   dueDate: string
   sourceNote?: string | null
   sourceUrl?: string | null
+}
+
+export interface CohortDeadlineEvent {
+  deadlineId: string
+  title: string
+  dueDate: string
+  sourceNote: string | null
+  sourceUrl: string | null
+  courseId: string
+  courseTitle: string
+  groupId: string
+  groupName: string
+  canOpenCourse: boolean
 }
 
 export interface AdssRepository {
@@ -123,6 +136,7 @@ export interface AdssRepository {
     patch: Partial<UpsertAssessmentInput>,
   ): Promise<Assessment>
 
+  listCohortDeadlineEvents(userId: string): Promise<CohortDeadlineEvent[]>
   listDeadlines(courseId: string, userId: string): Promise<Deadline[]>
   createDeadline(editorId: string, input: UpsertDeadlineInput): Promise<Deadline>
   updateDeadline(

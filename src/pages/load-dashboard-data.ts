@@ -32,7 +32,7 @@ export interface CourseRisk {
 }
 
 export interface DashboardDeadline {
-  /** Stable calendar key. Personal entries use the deadline ID. */
+  /** Stable calendar key. Standalone events use the deadline ID. */
   assessmentId: string
   courseId: string
   courseTitle: string
@@ -40,6 +40,10 @@ export interface DashboardDeadline {
   dueDate: string
   groupId: string
   groupName: string
+  canOpenCourse?: boolean
+  sourceNote?: string | null
+  sourceUrl?: string | null
+  cohortWide?: boolean
 }
 
 export interface DashboardData {

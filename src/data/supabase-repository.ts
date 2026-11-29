@@ -95,6 +95,7 @@ interface AssessmentRow extends ChangeAuditRow {
 interface DeadlineRow extends ChangeAuditRow {
   audience: DeadlineAudience
   audience_user_id: string | null
+  audience_cohort_id: string | null
   id: string
   course_id: string
   title: string
@@ -237,6 +238,7 @@ function toDeadline(row: DeadlineRow): Deadline {
     courseId: row.course_id,
     audience: row.audience,
     audienceUserId: row.audience_user_id,
+    audienceCohortId: row.audience_cohort_id,
     title: row.title,
     dueDate: row.due_date,
     sourceNote: row.source_note,
@@ -456,6 +458,19 @@ export function createSupabaseRepository(client: SupabaseClient | null = getSupa
       const query = db.from('assessments').update(fields).eq('id', assessmentId)
       if (patch.courseId !== undefined) query.eq('course_id', patch.courseId)
       return toAssessment(checked<AssessmentRow>(await query.select().single()))
+    },
+    async listCohortDeadlineEvents(userId) {
+      await requireUser(userId)
+      const rows = checked<{
+        deadline_id: string; title: string; due_date: string; source_note: string | null; source_url: string | null;
+        course_id: string; course_title: string; group_id: string; group_name: string; can_open_course: boolean
+      }[]>(await db.rpc('list_cohort_deadlines'))
+      return rows.map(row => ({
+        deadlineId: row.deadline_id, title: row.title, dueDate: row.due_date,
+        sourceNote: row.source_note, sourceUrl: row.source_url,
+        courseId: row.course_id, courseTitle: row.course_title, groupId: row.group_id, groupName: row.group_name,
+        canOpenCourse: row.can_open_course,
+      }))
     },
     async listDeadlines(courseId, userId) {
       await requireUser(userId)

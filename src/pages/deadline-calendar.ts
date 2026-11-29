@@ -10,21 +10,21 @@ export interface DeadlineCalendarItem {
   groupName?: string
 }
 
-export interface DeadlineCalendarCell {
+export interface DeadlineCalendarCell<Item extends DeadlineCalendarItem = DeadlineCalendarItem> {
   date: string
   dayOfMonth: number
   inCurrentMonth: boolean
   isToday: boolean
-  items: DeadlineCalendarItem[]
+  items: Item[]
 }
 
-export interface DeadlineCalendarMonth {
+export interface DeadlineCalendarMonth<Item extends DeadlineCalendarItem = DeadlineCalendarItem> {
   /** YYYY-MM */
   key: string
   year: number
   month: number
   label: string
-  weeks: DeadlineCalendarCell[][]
+  weeks: DeadlineCalendarCell<Item>[][]
 }
 
 const MONTH_LABEL = new Intl.DateTimeFormat('ru-RU', {
@@ -71,17 +71,17 @@ export function shiftMonth(monthKey: string, delta: number): string {
   return formatMonthKey(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1)
 }
 
-export function buildDeadlineCalendarMonth(input: {
+export function buildDeadlineCalendarMonth<Item extends DeadlineCalendarItem>(input: {
   month: string
   today: string
-  items: DeadlineCalendarItem[]
-}): DeadlineCalendarMonth {
+  items: Item[]
+}): DeadlineCalendarMonth<Item> {
   const { year, month } = parseYearMonth(input.month)
   const firstOfMonth = utcDate(year, month, 1)
   const gridStart = utcDate(year, month, 1)
   gridStart.setUTCDate(1 - mondayIndex(firstOfMonth))
 
-  const itemsByDate = new Map<string, DeadlineCalendarItem[]>()
+  const itemsByDate = new Map<string, Item[]>()
   for (const item of input.items) {
     const bucket = itemsByDate.get(item.dueDate) ?? []
     bucket.push(item)
@@ -95,10 +95,10 @@ export function buildDeadlineCalendarMonth(input: {
     )
   }
 
-  const weeks: DeadlineCalendarCell[][] = []
+  const weeks: DeadlineCalendarCell<Item>[][] = []
   const cursor = new Date(gridStart)
   for (let week = 0; week < 6; week += 1) {
-    const row: DeadlineCalendarCell[] = []
+    const row: DeadlineCalendarCell<Item>[] = []
     for (let day = 0; day < 7; day += 1) {
       const date = toIsoDate(cursor)
       row.push({

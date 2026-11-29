@@ -5,6 +5,7 @@ import { selectUpcomingDeadlines, type DashboardDeadline } from './load-dashboar
 
 export interface TodayDeadlinesData {
   groups: StudyGroup[]
+  hasCohorts: boolean
   deadlines: {
     nearest: DashboardDeadline | null
     following: DashboardDeadline[]
@@ -17,7 +18,10 @@ export async function loadTodayDeadlines(
   userId: string,
   today: string,
 ): Promise<TodayDeadlinesData> {
-  const groups = await repo.listMyGroups(userId)
+  const [groups, cohortEvents] = await Promise.all([
+    repo.listMyGroups(userId), repo.listCohortDeadlineEvents(userId),
+  ])
+  const hasCohorts = groups.length > 0 || (await repo.listMyCohorts(userId)).length > 0
   const perGroup = await Promise.all(
     groups.map(async (group) => {
       const courses = await repo.listCourses(group.id)
@@ -57,7 +61,11 @@ export async function loadTodayDeadlines(
 
   return {
     groups,
-    deadlines: selectUpcomingDeadlines(perGroup.flat(), today),
+    hasCohorts,
+    deadlines: selectUpcomingDeadlines([
+      ...perGroup.flat(),
+      ...cohortEvents.map(({ deadlineId, ...event }) => ({ ...event, assessmentId: deadlineId, cohortWide: true })),
+    ], today),
     today,
   }
 }

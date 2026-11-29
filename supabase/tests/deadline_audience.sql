@@ -84,13 +84,6 @@ begin
     raise exception 'A personal deadline changed the shared plan';
   exception when insufficient_privilege then null;
   end;
-  begin
-    insert into public.deadlines (course_id, title, due_date, audience) values (
-      '10000000-0000-4000-8000-000000000020', 'Поток', '2026-12-01', 'cohort'
-    );
-    raise exception 'Cohort publishing was enabled before enrollment';
-  exception when insufficient_privilege then null;
-  end;
 end;
 $$;
 
