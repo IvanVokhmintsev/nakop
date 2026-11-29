@@ -1,10 +1,19 @@
 import { loadCourseSchedule } from '@/data/course-schedule'
-import type { AdssRepository } from '@/data/repositories'
+import { canEditGroupStructure, type AdssRepository } from '@/data/repositories'
 import type { StudyGroup } from '@/domain/types'
 import { selectUpcomingDeadlines, type DashboardDeadline } from './load-dashboard-data'
 
+export interface TodayCourseOption {
+  id: string
+  title: string
+  groupId: string
+  groupName: string
+  canEdit: boolean
+}
+
 export interface TodayDeadlinesData {
   groups: StudyGroup[]
+  courses: TodayCourseOption[]
   hasCohorts: boolean
   deadlines: {
     nearest: DashboardDeadline | null
@@ -24,7 +33,18 @@ export async function loadTodayDeadlines(
   const hasCohorts = groups.length > 0 || (await repo.listMyCohorts(userId)).length > 0
   const perGroup = await Promise.all(
     groups.map(async (group) => {
-      const courses = await repo.listCourses(group.id)
+      const [courses, membership] = await Promise.all([
+        repo.listCourses(group.id),
+        repo.getMembership(group.id, userId),
+      ])
+      const canEdit = canEditGroupStructure(membership?.role)
+      const courseOptions: TodayCourseOption[] = courses.map((course) => ({
+        id: course.id,
+        title: course.title,
+        groupId: group.id,
+        groupName: group.name,
+        canEdit,
+      }))
       const assessmentsByCourse = await Promise.all(
         courses.map(async (course) => {
           const { assessments, deadlines, dueDateByAssessmentId } = await loadCourseSchedule(repo, course.id, userId)
@@ -55,15 +75,16 @@ export async function loadTodayDeadlines(
           return [...linked, ...personal]
         }),
       )
-      return assessmentsByCourse.flat()
+      return { courseOptions, deadlineRows: assessmentsByCourse.flat() }
     }),
   )
 
   return {
     groups,
+    courses: perGroup.flatMap((item) => item.courseOptions),
     hasCohorts,
     deadlines: selectUpcomingDeadlines([
-      ...perGroup.flat(),
+      ...perGroup.flatMap((item) => item.deadlineRows),
       ...cohortEvents.map(({ deadlineId, ...event }) => ({ ...event, assessmentId: deadlineId, cohortWide: true })),
     ], today),
     today,
