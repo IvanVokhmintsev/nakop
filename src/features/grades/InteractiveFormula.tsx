@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Lock } from 'lucide-react'
 import type { Assessment } from '@/domain/types'
 import {
   SCORE_MODE_LABELS,
@@ -96,6 +97,8 @@ function FormulaTerm({
     if (!draft) setText(scoreValueFromState(state))
   }, [draft, state])
 
+  const blocking = assessment.blockingMinScore !== null
+
   return (
     <div
       id={`formula-term-${assessment.id}`}
@@ -103,10 +106,16 @@ function FormulaTerm({
         selected ? 'bg-slate-100 ring-1 ring-slate-300' : ''
       }`}
     >
-      <span className="w-3 shrink-0 text-center font-medium text-slate-400" aria-hidden="true">
-        {index > 0 ? '+' : ''}
+      {/* Fixed operator+weight columns so row 1 (no visible «+») stays aligned with the rest. */}
+      <span
+        className={`inline-block w-4 min-w-4 shrink-0 overflow-hidden text-center font-medium text-slate-400 ${
+          index === 0 ? 'invisible' : ''
+        }`}
+        aria-hidden="true"
+      >
+        +
       </span>
-      <span className="shrink-0 font-medium tabular-nums text-slate-900">
+      <span className="inline-block w-10 shrink-0 text-right font-medium tabular-nums text-slate-900">
         {formatWeightFraction(assessment.weightBps)}
       </span>
       <span aria-hidden="true" className="text-slate-500">
@@ -145,12 +154,26 @@ function FormulaTerm({
         }}
       />
       <div className="min-w-0 flex-1 basis-40">
-        <p className="truncate text-sm font-medium text-slate-900">{assessment.title}</p>
+        <p className="flex min-w-0 items-center gap-1 text-sm font-medium text-slate-900">
+          {blocking ? (
+            <Lock
+              className="size-3.5 shrink-0 text-red-600"
+              aria-hidden="true"
+              strokeWidth={2.25}
+            />
+          ) : null}
+          <span className="truncate">{assessment.title}</span>
+          {blocking ? (
+            <span className="sr-only">
+              {`Блокирующий элемент, минимум ${assessment.blockingMinScore}`}
+            </span>
+          ) : null}
+        </p>
         <p className="truncate text-xs text-slate-500">
           {dueDate
             ? `Срок ${deadlineFormat.format(new Date(dueDate + 'T00:00:00Z'))}`
             : 'Срок не указан'}
-          {assessment.blockingMinScore !== null ? ` · мин. ${assessment.blockingMinScore}` : ''}
+          {blocking ? ` · мин. ${assessment.blockingMinScore}` : ''}
           {requiredScore !== null
             ? ` · для цели ≈ ${requiredScore.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}`
             : ''}
