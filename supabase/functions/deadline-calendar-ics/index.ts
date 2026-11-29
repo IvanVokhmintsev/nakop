@@ -3,6 +3,7 @@
  * Auth: secret token query param (calendars do not send JWTs). verify_jwt=false.
  */
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { buildDeadlineFeedIcs } from '../../../src/domain/deadline-feed-ics.ts'
 
 interface FeedRow {
   assessment_id: string
@@ -54,7 +55,13 @@ Deno.serve(async (req) => {
   }
 
   const rows = (data ?? []) as FeedRow[]
-  const ics = buildIcs(rows)
+  const ics = buildDeadlineFeedIcs(rows.map((row) => ({
+    assessmentId: row.assessment_id,
+    title: row.title,
+    dueDate: String(row.due_date).slice(0, 10),
+    courseTitle: row.course_title,
+    groupName: row.group_name,
+  })))
   return new Response(ics, {
     status: 200,
     headers: {
@@ -66,56 +73,3 @@ Deno.serve(async (req) => {
   })
 })
 
-function buildIcs(rows: FeedRow[]): string {
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'CALSCALE:GREGORIAN',
-    'PRODID:-//ADSS//nakop//RU',
-    'METHOD:PUBLISH',
-    'X-WR-CALNAME:ADSS дедлайны',
-    'X-PUBLISHED-TTL:PT1H',
-  ]
-
-  for (const row of rows) {
-    const start = row.due_date.replaceAll('-', '')
-    const end = nextDateValue(row.due_date)
-    const description = escapeIcs(`${row.course_title}\\n${row.group_name}\\nДедлайн ADSS (срок включительно)`)
-    lines.push(
-      'BEGIN:VEVENT',
-      `UID:adss-deadline-${row.assessment_id}@adss.local`,
-      `DTSTAMP:${utcStamp()}`,
-      `DTSTART;VALUE=DATE:${start}`,
-      `DTEND;VALUE=DATE:${end}`,
-      `SUMMARY:${escapeIcs(row.title)}`,
-      `DESCRIPTION:${description}`,
-      'STATUS:CONFIRMED',
-      'TRANSP:TRANSPARENT',
-      'END:VEVENT',
-    )
-  }
-
-  lines.push('END:VCALENDAR', '')
-  return lines.join('\r\n')
-}
-
-function nextDateValue(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  const next = new Date(Date.UTC(y!, (m ?? 1) - 1, (d ?? 1) + 1))
-  const year = next.getUTCFullYear()
-  const month = String(next.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(next.getUTCDate()).padStart(2, '0')
-  return `${year}${month}${day}`
-}
-
-function utcStamp(): string {
-  return new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
-}
-
-function escapeIcs(value: string): string {
-  return value
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n')
-}

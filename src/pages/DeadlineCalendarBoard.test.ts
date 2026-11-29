@@ -52,6 +52,8 @@ describe('DeadlineCalendarBoard export', () => {
     expect(contents).toContain('SUMMARY:ДЗ 1')
     expect(contents).toContain('DTSTART;VALUE=DATE:20261201')
     expect(screen.getByRole('status').textContent).toBe('Снимок скачан · дедлайнов: 1')
+    expect(screen.getByRole('grid', { name: /декабрь 2026/i })).toBeTruthy()
+    expect(screen.getByRole('gridcell', { name: '1 декабря, дедлайнов: 1' }).getAttribute('aria-selected')).toBe('true')
   })
 
   it('disables snapshot export when there are no deadlines', () => {
