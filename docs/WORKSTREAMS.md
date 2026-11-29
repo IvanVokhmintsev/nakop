@@ -27,7 +27,7 @@ Draft + без assignee = можно брать. Полная карта иде�
 | I | Вступление в поток → группы | #46 | `cursor/pickup-cohort-enrollment-8903` | `docs/pickup/cohort-enrollment/ZONE.md` |
 | J | Оценка сложности предмета | #47 | `cursor/pickup-course-difficulty-8903` | `docs/pickup/course-difficulty/ZONE.md` |
 | K | QA календаря (реальный пример) | #48 | `cursor/pickup-calendar-qa-8903` | `docs/pickup/calendar-qa/ZONE.md` |
-| L | Capacity нужен ли в MVP? | #49 | `cursor/pickup-capacity-mvp-review-8903` | `docs/pickup/capacity-mvp-review/ZONE.md` |
+| L | Capacity нужен ли в MVP? Решение B | #49 | `cursor/pickup-capacity-mvp-review-8903` | `docs/pickup/capacity-mvp-review/DECISION.md` |
 | M | Презентация + демо-видео | #50 | `cursor/pickup-demo-presentation-8903` | `docs/pickup/demo-presentation/ZONE.md` |
 
 Auto-merge: владелец один раз `./scripts/enable-agent-automation.sh`; дальше ready PR на `cursor/*` + зелёный CI → workflow `Queue auto-merge` (`docs/GITHUB_AUTO_MERGE.md`).
