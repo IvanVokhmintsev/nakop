@@ -63,5 +63,8 @@ describe('loadTodayDeadlines', () => {
         (item) => item.groupId === extra.id && item.groupName === 'Вторая группа',
       ),
     ).toBe(true)
+    expect(data.courses.some((item) => item.id === course.id && item.canEdit && item.groupName === 'Вторая группа')).toBe(
+      true,
+    )
   })
 })
