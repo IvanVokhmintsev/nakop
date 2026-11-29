@@ -61,8 +61,11 @@ npm run dev
 
 1. Создать проект, включить Email Auth.
 2. Применить SQL из `supabase/migrations/` по порядку.
-3. При необходимости загрузить `supabase/seed.sql` (синтетический стенд «Бизнес-информатика, 4 курс», набор 2023; веса и сроки условные).
-4. Прописать URL и publishable key в `.env.local`.
+3. Задеплоить Edge Function подписки на календарь:
+   `npx supabase functions deploy deadline-calendar-ics`
+   (`verify_jwt = false` — календари ходят без JWT, секрет в `?token=`).
+4. При необходимости загрузить `supabase/seed.sql` (синтетический стенд «Бизнес-информатика, 4 курс», набор 2023; веса и сроки условные).
+5. Прописать URL и publishable key в `.env.local`.
 
 ### Импорт формулы с публичной карточки HSE
 
@@ -113,3 +116,8 @@ Agent Skills и Context7: см. [`CONTRIBUTING.md`](./CONTRIBUTING.md) (§ Agent
 ## Статус реализации
 
 См. workstream-PR `#2`–`#6` и `docs/DEVIATIONS.md`. Core flow: группа → курсы → оценки → план → dashboard.
+
+## Лицензия
+
+Проект распространяется под [GNU General Public License v3.0](./LICENSE) (`GPL-3.0-only`).
+Copyright (c) 2026 Ivan.

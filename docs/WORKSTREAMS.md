@@ -14,7 +14,21 @@
 |---|---|---|
 | 1 — интегратор | contracts, миграции, ревью, merge queue | отдельный contract-PR при необходимости |
 | 2 | **D** Planner | PR #5 |
-| 3 | — | E смержен (#6); свободных workstream-PR нет |
+| 3+ | свободные pickup G–M | см. таблицу ниже и `docs/BACKLOG_PICKUP.md` |
+
+## Свободные pickup (раздача идей)
+
+Draft + без assignee = можно брать. Полная карта идей → PR: [`docs/BACKLOG_PICKUP.md`](./BACKLOG_PICKUP.md).
+
+| ID | Тема | PR | Ветка | ZONE |
+|---|---|---|---|---|
+| G | UI дедлайнов (CRUD) | #44 | `cursor/pickup-deadlines-ui-8903` | `docs/pickup/deadlines-ui/ZONE.md` |
+| H | Audience дедлайна (user/group/cohort) | #45 | `cursor/pickup-deadline-audience-8903` | `docs/pickup/deadline-audience/ZONE.md` |
+| I | Вступление в поток → группы | #46 | `cursor/pickup-cohort-enrollment-8903` | `docs/pickup/cohort-enrollment/ZONE.md` |
+| J | Оценка сложности предмета | #47 | `cursor/pickup-course-difficulty-8903` | `docs/pickup/course-difficulty/ZONE.md` |
+| K | QA календаря (реальный пример) | #48 | `cursor/pickup-calendar-qa-8903` | `docs/pickup/calendar-qa/ZONE.md` |
+| L | Capacity нужен ли в MVP? | #49 | `cursor/pickup-capacity-mvp-review-8903` | `docs/pickup/capacity-mvp-review/ZONE.md` |
+| M | Презентация + демо-видео | #50 | `cursor/pickup-demo-presentation-8903` | `docs/pickup/demo-presentation/ZONE.md` |
 
 Auto-merge: владелец один раз `./scripts/enable-agent-automation.sh`; дальше ready PR на `cursor/*` + зелёный CI → workflow `Queue auto-merge` (`docs/GITHUB_AUTO_MERGE.md`).
 
