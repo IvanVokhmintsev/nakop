@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { resolveCalendarFeed, type CalendarFeedLinks } from '@/data/calendar-feed'
+import { buildDeadlineCalendarIcs } from '@/domain/deadline-ics'
+import { downloadTextFile } from '@/lib/download-text-file'
 import { EmptyBlock } from '@/components/StatusBlock'
 import type { DashboardDeadline } from './load-dashboard-data'
 import {
@@ -13,11 +16,14 @@ export function DeadlineCalendarBoard({
   today,
   nearest,
   following,
+  userId,
   subtitle = 'Сегодня отмечено в сетке. Выберите день, чтобы увидеть работы со сроком.',
 }: {
   today: string
   nearest: DashboardDeadline | null
   following: DashboardDeadline[]
+  /** Needed for personal webcal subscription URL. */
+  userId?: string
   subtitle?: string
 }) {
   const allDeadlines = nearest ? [nearest, ...following] : []
@@ -192,7 +198,177 @@ export function DeadlineCalendarBoard({
           <p className="mt-2 text-sm text-slate-600">На этот день дедлайнов нет.</p>
         )}
       </div>
+
+      <DeadlineCalendarExport items={allDeadlines} userId={userId} />
     </section>
+  )
+}
+
+function DeadlineCalendarExport({
+  items,
+  userId,
+}: {
+  items: DashboardDeadline[]
+  userId?: string
+}) {
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [links, setLinks] = useState<CalendarFeedLinks | null>(null)
+
+  function exportIcs() {
+    setMessage('')
+    if (items.length === 0) {
+      setMessage('Нет предстоящих дедлайнов для экспорта.')
+      return
+    }
+    try {
+      const ics = buildDeadlineCalendarIcs(items)
+      downloadTextFile('adss-deadlines.ics', ics, 'text/calendar;charset=utf-8')
+      setMessage(`Снимок скачан · дедлайнов: ${items.length}`)
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Не удалось сформировать файл календаря')
+    }
+  }
+
+  async function connectSubscription(rotate = false) {
+    if (!userId) {
+      setMessage('Войдите в аккаунт, чтобы получить ссылку подписки.')
+      return
+    }
+    setBusy(true)
+    setMessage('')
+    const result = await resolveCalendarFeed(userId, { rotate })
+    setBusy(false)
+    if (!result.ok) {
+      setLinks(null)
+      setMessage(result.message)
+      return
+    }
+    setLinks(result.links)
+    setMessage(
+      result.rotated
+        ? 'Ссылка подписки создана. Календарь будет обновляться сам.'
+        : 'Ссылка подписки готова. Календарь будет обновляться сам.',
+    )
+  }
+
+  async function copyUrl(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setMessage('Ссылка скопирована')
+    } catch {
+      setMessage('Не удалось скопировать — выделите ссылку вручную')
+    }
+  }
+
+  return (
+    <div className="mt-8 border-t border-slate-200 pt-6">
+      <h3 className="text-base font-semibold">Календарь iCloud / Яндекс</h3>
+      <p className="mt-1 text-sm text-slate-600">
+        Подписка по ссылке: Apple Календарь, Яндекс и Google сами подтягивают изменения дедлайнов.
+        Разовый файл <span className="font-mono text-xs">.ics</span> — запасной вариант без
+        автообновления.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="rounded-md border border-slate-900 bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={busy || !userId}
+          onClick={() => void connectSubscription(false)}
+        >
+          {busy ? 'Готовим ссылку…' : 'Получить ссылку подписки'}
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={items.length === 0}
+          onClick={exportIcs}
+        >
+          Скачать снимок .ics
+        </button>
+      </div>
+
+      {links ? (
+        <div className="mt-4 space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+          <label className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+            Ссылка для подписки
+          </label>
+          <input
+            readOnly
+            className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs text-slate-800"
+            value={links.httpsUrl}
+            onFocus={(event) => event.currentTarget.select()}
+            aria-label="Ссылка подписки на календарь дедлайнов"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm font-medium hover:bg-slate-50"
+              onClick={() => void copyUrl(links.httpsUrl)}
+            >
+              Копировать HTTPS
+            </button>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm font-medium hover:bg-slate-50"
+              onClick={() => void copyUrl(links.webcalUrl)}
+            >
+              Копировать webcal
+            </button>
+            <a
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm font-medium hover:bg-slate-50"
+              href={links.webcalUrl}
+            >
+              Открыть в календаре
+            </a>
+            <button
+              type="button"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              disabled={busy}
+              onClick={() => void connectSubscription(true)}
+            >
+              Перевыпустить ссылку
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">
+            Секрет в ссылке даёт доступ только к вашим дедлайнам. Не публикуйте её. После
+            перевыпуска старая подписка перестанет обновляться.
+          </p>
+        </div>
+      ) : null}
+
+      {message ? (
+        <p className="mt-3 text-sm text-slate-600" role="status">
+          {message}
+        </p>
+      ) : null}
+
+      <details className="mt-4 text-sm text-slate-600">
+        <summary className="cursor-pointer font-medium text-slate-800">
+          Как подключить iCloud или Яндекс
+        </summary>
+        <ul className="mt-2 list-disc space-y-2 pl-5">
+          <li>
+            <span className="font-medium text-slate-800">Apple Календарь / iCloud:</span> «Файл →
+            Новая подписка на календарь…» (Mac) или на iPhone: Календари → «Добавить календарь по
+            подписке» — вставьте HTTPS или webcal-ссылку.
+          </li>
+          <li>
+            <span className="font-medium text-slate-800">Яндекс.Календарь:</span> настройки →
+            «Импорт» / подписка по URL — вставьте ту же ссылку.
+          </li>
+          <li>
+            <span className="font-medium text-slate-800">Google Календарь:</span> «Другие календари →
+            По URL» — HTTPS-ссылка. Либо разово импортируйте файл .ics.
+          </li>
+        </ul>
+        <p className="mt-3 text-xs text-slate-500">
+          Подписка обновляется автоматически (обычно раз в час). Снимок .ics — разовый импорт без
+          синхронизации.
+        </p>
+      </details>
+    </div>
   )
 }
 
